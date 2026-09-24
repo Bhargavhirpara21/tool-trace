@@ -84,7 +84,7 @@ public static class PerfDataset
     {
         OrderStatus status = OrderStatuses[n % OrderStatuses.Length];
         bool mayLackMachine = status is OrderStatus.Draft or OrderStatus.Cancelled;
-        int? machineId = machineIds.Count == 0 || (mayLackMachine && n % 2 == 1) ? null : machineIds[n % machineIds.Count];
+        int? machineId = machineIds.Count == 0 || (mayLackMachine && n / 6 % 2 == 1) ? null : machineIds[n % machineIds.Count];
 
         return new ProductionOrder
         {
