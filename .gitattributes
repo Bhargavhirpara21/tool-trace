@@ -1,0 +1,13 @@
+# Normalise line endings in the repo to LF (the app ships in Linux containers).
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF so they run in cmd/PowerShell unchanged.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files are never touched.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.dxf binary
