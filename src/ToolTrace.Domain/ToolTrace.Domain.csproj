@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The domain references nothing: no EF Core, no ASP.NET Core, no other project. That is the architecture. -->
+
+</Project>

@@ -1,0 +1,7 @@
+@api = http://localhost:5080
+
+### Liveness — answers 200 "Healthy" whenever the process is up
+GET {{api}}/health/live
+
+### Root
+GET {{api}}/
