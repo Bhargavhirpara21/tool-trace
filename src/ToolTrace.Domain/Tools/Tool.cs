@@ -3,6 +3,7 @@ using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Documents;
 using ToolTrace.Domain.Inspections;
+using ToolTrace.Domain.Machines;
 
 namespace ToolTrace.Domain.Tools;
 
@@ -63,6 +64,76 @@ public class Tool
         }
 
         Status = target;
+    }
+
+    /// <summary>
+    /// FR-4.1: mounts this tool on <paramref name="machine"/>. Returns the new open assignment for the caller to add to
+    /// the unit of work, and moves the tool to <see cref="ToolStatus.InUse"/>; both must be saved together, in one
+    /// transaction. Refuses (<see cref="DomainRuleViolationException"/>, answered with 409) a Worn or Retired tool, a
+    /// tool that is already mounted, and a machine in Maintenance.
+    /// </summary>
+    /// <param name="machine">The machine the tool goes onto.</param>
+    /// <param name="assignedByUserId">Identity user id of the actor, taken from the access token.</param>
+    /// <param name="assignedAtUtc">The moment of assignment, in UTC.</param>
+    /// <param name="hasActiveAssignment">Whether an assignment without <c>ReleasedAtUtc</c> already exists.</param>
+    public ToolAssignment AssignTo(Machine machine, string assignedByUserId, DateTime assignedAtUtc, bool hasActiveAssignment)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        ArgumentException.ThrowIfNullOrWhiteSpace(assignedByUserId);
+
+        if (Status is ToolStatus.Worn or ToolStatus.Retired)
+        {
+            throw new DomainRuleViolationException(ToolRules.NotAvailable,
+                $"Tool {ToolNumber} is {Status} and cannot be assigned to a machine.");
+        }
+
+        if (hasActiveAssignment)
+        {
+            throw new DomainRuleViolationException(ToolRules.AlreadyAssigned,
+                $"Tool {ToolNumber} already has an active assignment; release it before assigning it again.");
+        }
+
+        if (machine.Status == MachineStatus.Maintenance)
+        {
+            throw new DomainRuleViolationException(MachineRules.InMaintenance,
+                $"Machine {machine.MachineNumber} is in Maintenance; no tool can be assigned to it.");
+        }
+
+        ChangeStatus(ToolStatus.InUse, hasActiveAssignment: true);
+
+        return new ToolAssignment
+        {
+            ToolId = Id,
+            MachineId = machine.Id,
+            AssignedAtUtc = assignedAtUtc,
+            AssignedByUserId = assignedByUserId,
+        };
+    }
+
+    /// <summary>
+    /// FR-4.2: closes <paramref name="activeAssignment"/> (an UPDATE of <c>ReleasedAtUtc</c>, never a delete) and returns
+    /// an InUse tool to <see cref="ToolStatus.Available"/>. A tool that became Worn while mounted stays Worn. Refuses
+    /// with <see cref="ToolRules.NotAssigned"/> when there is no open assignment of this tool to close.
+    /// </summary>
+    /// <param name="activeAssignment">This tool's open assignment, or null when none exists.</param>
+    /// <param name="releasedAtUtc">The moment of release, in UTC; never earlier than the assignment itself.</param>
+    public void Release(ToolAssignment? activeAssignment, DateTime releasedAtUtc)
+    {
+        if (activeAssignment is null || activeAssignment.ToolId != Id || activeAssignment.ReleasedAtUtc is not null)
+        {
+            throw new DomainRuleViolationException(ToolRules.NotAssigned,
+                $"Tool {ToolNumber} has no active assignment to release.");
+        }
+
+        // CK_ToolAssignments_ReleasedAfterAssigned: a clock that stepped back must not make the row invalid.
+        activeAssignment.ReleasedAtUtc = releasedAtUtc < activeAssignment.AssignedAtUtc
+            ? activeAssignment.AssignedAtUtc
+            : releasedAtUtc;
+
+        if (Status == ToolStatus.InUse)
+        {
+            ChangeStatus(ToolStatus.Available, hasActiveAssignment: false);
+        }
     }
 
     // The lifecycle: Retired is terminal; InUse comes only from an assignment (WP1.5); a mounted tool can become Worn

@@ -18,20 +18,36 @@ public sealed class SortMap<T>
     private readonly Dictionary<string, Func<IQueryable<T>, bool, IOrderedQueryable<T>>> _columns =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly Func<IOrderedQueryable<T>, IOrderedQueryable<T>> _tieBreaker;
+    private readonly Expression<Func<T, int>> _tieBreaker;
+
+    private readonly bool _tieBreakerFollowsDirection;
 
     /// <param name="defaultSort">The column used when the request names none; must be added with <see cref="Add"/>.</param>
     /// <param name="tieBreaker">A unique key (normally the primary key) appended to every ordering.</param>
-    public SortMap(string defaultSort, Expression<Func<T, int>> tieBreaker)
+    /// <param name="defaultDescending">Whether the default column is sorted descending, e.g. newest first.</param>
+    /// <param name="tieBreakerFollowsDirection">
+    /// Whether the tie-breaker takes the direction of the requested column (so <c>-x</c> is the exact reverse of
+    /// <c>x</c>, as a time series needs: <c>MeasuredAtUtc DESC, Id DESC</c>). Otherwise it is always ascending.
+    /// </param>
+    public SortMap(
+        string defaultSort,
+        Expression<Func<T, int>> tieBreaker,
+        bool defaultDescending = false,
+        bool tieBreakerFollowsDirection = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultSort);
         ArgumentNullException.ThrowIfNull(tieBreaker);
         DefaultSort = defaultSort;
-        _tieBreaker = ordered => ordered.ThenBy(tieBreaker);
+        DefaultDescending = defaultDescending;
+        _tieBreaker = tieBreaker;
+        _tieBreakerFollowsDirection = tieBreakerFollowsDirection;
     }
 
     /// <summary>The column used when the request names none.</summary>
     public string DefaultSort { get; }
+
+    /// <summary>Whether <see cref="DefaultSort"/> is applied in descending order.</summary>
+    public bool DefaultDescending { get; }
 
     /// <summary>The accepted column names, for error messages and documentation.</summary>
     public IEnumerable<string> Columns => _columns.Keys;
@@ -52,14 +68,17 @@ public sealed class SortMap<T>
     /// <exception cref="ArgumentException">The column is not whitelisted (the validator should have said 400).</exception>
     public IOrderedQueryable<T> Apply(IQueryable<T> query, string? sort)
     {
-        (string column, bool descending) = string.IsNullOrWhiteSpace(sort) ? (DefaultSort, false) : Parse(sort);
+        (string column, bool descending) = string.IsNullOrWhiteSpace(sort) ? (DefaultSort, DefaultDescending) : Parse(sort);
 
         if (!_columns.TryGetValue(column, out Func<IQueryable<T>, bool, IOrderedQueryable<T>>? orderBy))
         {
             throw new ArgumentException($"'{column}' is not a sortable column.", nameof(sort));
         }
 
-        return _tieBreaker(orderBy(query, descending));
+        IOrderedQueryable<T> ordered = orderBy(query, descending);
+        return descending && _tieBreakerFollowsDirection
+            ? ordered.ThenByDescending(_tieBreaker)
+            : ordered.ThenBy(_tieBreaker);
     }
 
     private static (string Column, bool Descending) Parse(string sort)

@@ -12,6 +12,15 @@ public static class ToolRules
     /// <summary>FR-2.1: the ToolNumber is already taken.</summary>
     public const string DuplicateToolNumber = "Tool.DuplicateToolNumber";
 
+    /// <summary>FR-4.3: the tool already has an open assignment; release it before assigning it again.</summary>
+    public const string AlreadyAssigned = "Tool.AlreadyAssigned";
+
+    /// <summary>FR-4.1: only a tool in service can be assigned; a Worn or Retired tool cannot.</summary>
+    public const string NotAvailable = "Tool.NotAvailable";
+
+    /// <summary>FR-4.2: there is no open assignment to release.</summary>
+    public const string NotAssigned = "Tool.NotAssigned";
+
     /// <summary>A tool with assignment, inspection or document history cannot be hard-deleted.</summary>
     public const string HasHistory = "Tool.HasHistory";
 }
