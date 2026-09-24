@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using ToolTrace.Infrastructure.Identity;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.Infrastructure.Persistence.Seeding;
@@ -26,7 +27,8 @@ public static class DependencyInjection
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<IdentitySeeder>();
 
-        services.AddDbContext<ToolTraceDbContext>(options =>
+        services.AddDbContext<ToolTraceDbContext>((provider, options) =>
+        {
             options.UseSqlServer(connectionString, sql =>
             {
                 // Emit T-SQL for SQL Server 2022 / Azure SQL (compatibility level 160) regardless of which
@@ -35,7 +37,15 @@ public static class DependencyInjection
 
                 // Azure SQL serverless auto-pauses; the first query after a pause fails transiently while it resumes.
                 sql.EnableRetryOnFailure();
-            }));
+            });
+
+            // Parameter values in the SQL log (Microsoft.EntityFrameworkCore.Database.Command) help to read a query
+            // plan, but they are user data: Development only, never Demo, Production or any cloud log (NFR-1/NFR-2).
+            if (provider.GetService<IHostEnvironment>()?.IsDevelopment() == true)
+            {
+                options.EnableSensitiveDataLogging();
+            }
+        });
 
         // FR-1.1 / FR-1.4: Identity on the same DbContext. AddIdentityCore (not AddIdentity) because the API
         // authenticates with JWT bearer tokens, not Identity's cookies. The API adds the sign-in manager next to its

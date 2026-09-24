@@ -1,7 +1,8 @@
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Validation;
 using ToolTrace.Api.Features.Auth;
-using ToolTrace.Api.Features.Ping;
+using ToolTrace.Api.Features.Machines;
+using ToolTrace.Api.Features.Tools;
 
 namespace ToolTrace.Api.Common;
 
@@ -22,7 +23,8 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         api.MapAuthEndpoints();
-        api.MapPingEndpoints();
+        api.MapToolEndpoints();
+        api.MapMachineEndpoints();
 
         return app;
     }
