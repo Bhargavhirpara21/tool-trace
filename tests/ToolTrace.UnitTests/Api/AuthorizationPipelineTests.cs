@@ -87,7 +87,18 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
         Assert.Equal(expected, response.StatusCode);
         if (expected == HttpStatusCode.Forbidden)
         {
-            await AssertProblemAsync(response, 403);
+            // The body names the refusing policy and the caller's roles, not just "Forbidden".
+            JsonElement problem = await AssertProblemAsync(response, 403);
+            string policy = path switch
+            {
+                "/test/operator" => AuthPolicies.Operator,
+                "/test/supervisor" => AuthPolicies.Supervisor,
+                _ => AuthPolicies.Admin,
+            };
+            Assert.Equal(policy, problem.GetProperty("policy").GetString());
+            string detail = problem.GetProperty("detail").GetString()!;
+            Assert.StartsWith($"{policy}: this action needs the ", detail, StringComparison.Ordinal);
+            Assert.EndsWith($"; the caller has {role}.", detail, StringComparison.Ordinal);
         }
     }
 
