@@ -1,0 +1,144 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+
+namespace ToolTrace.Infrastructure.Persistence.Seeding;
+
+/// <summary>
+/// Writes the seed datasets. Called by the API's startup path (Development/Demo, after migrations) and by the
+/// <c>seed</c> command-line entry point. Both operations are idempotent: re-running them never duplicates a row.
+/// </summary>
+public sealed class DatabaseSeeder(ToolTraceDbContext db, ILogger<DatabaseSeeder> logger)
+{
+    private const int PerfBatchSize = 250;
+
+    /// <summary>
+    /// Seeds <see cref="DemoDataset"/> when the database holds no tools, machines or orders; otherwise does nothing.
+    /// Returns whether it seeded.
+    /// </summary>
+    public async Task<bool> SeedDemoAsync(CancellationToken cancellationToken = default)
+    {
+        // EnableRetryOnFailure is on, so a user-initiated transaction must run inside the execution strategy,
+        // which replays the whole block (emptiness check included) after a transient failure.
+        IExecutionStrategy strategy = db.Database.CreateExecutionStrategy();
+        bool seeded = await strategy.ExecuteAsync(async ct =>
+        {
+            db.ChangeTracker.Clear();
+
+            // Serializable: the emptiness check and the inserts are one atomic step. If the API's startup seeding and
+            // the seed command race on an empty database, one of them deadlocks, is retried, and then finds data.
+            await using IDbContextTransaction transaction =
+                await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+            if (await ContainsDomainDataAsync(ct))
+            {
+                return false;
+            }
+
+            DemoDataset data = DemoDataset.Create();
+
+            // One row per statement, in list order: IDENTITY values on a fresh database are then deterministic
+            // (M-01 = 1, EM-0001 = 1, PO-2026-0001 = 1, …). A batched multi-row insert does not guarantee that.
+            await InsertInOrderAsync(data.Machines, ct);
+            await InsertInOrderAsync(data.Tools, ct);
+            await InsertInOrderAsync(data.Assignments, ct);
+            await InsertInOrderAsync(data.Inspections, ct);
+            await InsertInOrderAsync(data.Orders, ct);
+
+            await transaction.CommitAsync(ct);
+            return true;
+        }, cancellationToken);
+
+        db.ChangeTracker.Clear();
+        if (seeded)
+        {
+            logger.LogInformation("Seeded the demo dataset");
+        }
+        else
+        {
+            logger.LogInformation("Database already contains data; demo seed skipped");
+        }
+
+        return seeded;
+    }
+
+    /// <summary>
+    /// Adds the <see cref="PerfDataset"/> rows whose business keys are missing (seeding the demo data first if the
+    /// database is empty). Additive and resumable: an interrupted run is completed by the next one.
+    /// </summary>
+    public async Task SeedPerfAsync(CancellationToken cancellationToken = default)
+    {
+        await SeedDemoAsync(cancellationToken);
+
+        List<string> existingTools = await db.Tools.AsNoTracking()
+            .Where(t => t.ToolNumber.StartsWith(PerfDataset.ToolNumberPrefix))
+            .Select(t => t.ToolNumber)
+            .ToListAsync(cancellationToken);
+        List<string> existingOrders = await db.ProductionOrders.AsNoTracking()
+            .Where(o => o.OrderNumber.StartsWith(PerfDataset.OrderNumberPrefix))
+            .Select(o => o.OrderNumber)
+            .ToListAsync(cancellationToken);
+        List<int> machineIds = await db.Machines.AsNoTracking()
+            .OrderBy(m => m.Id)
+            .Select(m => m.Id)
+            .ToListAsync(cancellationToken);
+
+        HashSet<string> toolNumbers = [.. existingTools];
+        HashSet<string> orderNumbers = [.. existingOrders];
+        int[] missingTools = [.. Enumerable.Range(1, PerfDataset.ToolCount).Where(n => !toolNumbers.Contains(PerfDataset.ToolNumber(n)))];
+        int[] missingOrders = [.. Enumerable.Range(1, PerfDataset.OrderCount).Where(n => !orderNumbers.Contains(PerfDataset.OrderNumber(n)))];
+
+        // Bulk path: no per-entity change detection, and a cleared tracker after each batch keeps memory flat.
+        // Each SaveChanges is its own transaction (a tool and its inspections land together or not at all).
+        bool autoDetect = db.ChangeTracker.AutoDetectChangesEnabled;
+        db.ChangeTracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            foreach (int[] batch in missingTools.Chunk(PerfBatchSize))
+            {
+                db.Tools.AddRange(batch.Select(PerfDataset.CreateTool));
+                await db.SaveChangesAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+            }
+
+            foreach (int[] batch in missingOrders.Chunk(PerfBatchSize))
+            {
+                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, machineIds)));
+                await db.SaveChangesAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+            }
+        }
+        finally
+        {
+            db.ChangeTracker.AutoDetectChangesEnabled = autoDetect;
+        }
+
+        logger.LogInformation("Perf seed added {Tools} tools and {Orders} orders", missingTools.Length, missingOrders.Length);
+    }
+
+    /// <summary>Current row counts of every domain table, for logs and verification.</summary>
+    public async Task<SeedCounts> CountAsync(CancellationToken cancellationToken = default) =>
+        new(
+            Machines: await db.Machines.CountAsync(cancellationToken),
+            Tools: await db.Tools.CountAsync(cancellationToken),
+            ToolAssignments: await db.ToolAssignments.CountAsync(cancellationToken),
+            OpenToolAssignments: await db.ToolAssignments.CountAsync(a => a.ReleasedAtUtc == null, cancellationToken),
+            ProductionOrders: await db.ProductionOrders.CountAsync(cancellationToken),
+            InspectionRecords: await db.InspectionRecords.CountAsync(cancellationToken),
+            Documents: await db.Documents.CountAsync(cancellationToken),
+            AuditEntries: await db.AuditEntries.CountAsync(cancellationToken));
+
+    private async Task<bool> ContainsDomainDataAsync(CancellationToken ct) =>
+        await db.Tools.AnyAsync(ct) || await db.Machines.AnyAsync(ct) || await db.ProductionOrders.AnyAsync(ct);
+
+    private async Task InsertInOrderAsync<T>(IEnumerable<T> entities, CancellationToken ct)
+        where T : class
+    {
+        foreach (T entity in entities)
+        {
+            db.Add(entity);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+}

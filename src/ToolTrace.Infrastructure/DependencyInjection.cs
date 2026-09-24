@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ToolTrace.Infrastructure.Persistence;
+using ToolTrace.Infrastructure.Persistence.Seeding;
 
 namespace ToolTrace.Infrastructure;
 
@@ -18,6 +19,8 @@ public static class DependencyInjection
         // Deliberately not validated here: `dotnet ef migrations add` builds the host without any secrets.
         // A missing connection string fails loudly at startup instead (see DatabaseMigrator).
         string? connectionString = configuration.GetConnectionString(ConnectionStringName);
+
+        services.AddScoped<DatabaseSeeder>();
 
         services.AddDbContext<ToolTraceDbContext>(options =>
             options.UseSqlServer(connectionString, sql =>
