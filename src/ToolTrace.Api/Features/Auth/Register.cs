@@ -52,7 +52,19 @@ public sealed class RegisterHandler(
             await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
 
             ApplicationUser user = new(request.Email) { Email = request.Email };
-            IdentityResult created = await userManager.CreateAsync(user, request.Password);
+            IdentityResult created;
+            try
+            {
+                created = await userManager.CreateAsync(user, request.Password);
+            }
+            catch (DbUpdateException ex) when (ex.IsUniqueKeyViolation())
+            {
+                // Identity's duplicate check (a SELECT) races with a concurrent registration of the same e-mail; the
+                // unique UserNameIndex/EmailIndex decides the winner, and the loser is the same 409 as a sequential
+                // duplicate. The transaction is rolled back when it is disposed.
+                return new RegisterResult(null, EmailTaken: true);
+            }
+
             if (!created.Succeeded)
             {
                 return created.Errors.Any(e => DuplicateCodes.Contains(e.Code))
