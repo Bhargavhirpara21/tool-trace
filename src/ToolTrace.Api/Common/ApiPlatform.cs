@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 using FluentValidation;
 using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
@@ -22,6 +23,9 @@ public static class ApiPlatform
             context.ProblemDetails.Extensions.TryAdd(
                 "traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier);
         });
+
+        // Enums travel as their names ("Retired", not 3), matching how they are stored and documented.
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
         // After AddProblemDetails, so it comes after the default writer and only takes what that one declines.
         services.AddSingleton<IProblemDetailsWriter, FallbackProblemDetailsWriter>();
