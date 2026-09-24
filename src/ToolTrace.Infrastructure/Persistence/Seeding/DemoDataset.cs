@@ -46,11 +46,13 @@ public sealed class DemoDataset
         Dictionary<string, Machine> machinesByNumber = machines.ToDictionary(m => m.MachineNumber);
         Dictionary<string, Tool> toolsByNumber = tools.ToDictionary(t => t.ToolNumber);
 
+        List<ToolAssignment> assignments = DemoAssignments.Create(toolsByNumber, machinesByNumber);
+
         return new DemoDataset(
             machines,
             tools,
-            DemoAssignments.Create(toolsByNumber, machinesByNumber),
-            DemoInspections.Create(tools),
+            assignments,
+            DemoInspections.Create(tools, assignments),
             DemoOrders.Create(machinesByNumber));
     }
 }
