@@ -25,7 +25,10 @@ public sealed class ApiPlatformTests
     {
         await using ServiceProvider provider = new ServiceCollection()
             .AddHandlersFromAssembly(typeof(PingHandler).Assembly)
-            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+            // Not ValidateOnBuild: the auth handlers need Identity and a DbContext, which this container lacks. The
+            // whole graph is validated by the Development pipeline app, which registers everything.
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using AsyncServiceScope scope = provider.CreateAsyncScope();
 
         IHandler<PingRequest, PingResponse> handler = scope.ServiceProvider.GetRequiredService<IHandler<PingRequest, PingResponse>>();

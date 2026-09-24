@@ -62,6 +62,7 @@ public static class AuthenticationSetup
         // Infrastructure. The API uses only CheckPasswordSignInAsync (password check plus lockout accounting).
         new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole), services).AddSignInManager();
 
+        services.AddSingleton<AccessTokenFactory>();
         services.AddScoped<AuthTokenService>();
 
         return services;
