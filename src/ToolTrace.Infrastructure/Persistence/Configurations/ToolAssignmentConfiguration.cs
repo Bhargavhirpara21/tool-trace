@@ -18,6 +18,11 @@ internal sealed class ToolAssignmentConfiguration : IEntityTypeConfiguration<Too
                 "[ReleasedAtUtc] IS NULL OR [ReleasedAtUtc] >= [AssignedAtUtc]"));
         builder.HasKey(a => a.Id);
 
+        // Release closes a row exactly once: the UPDATE carries "AND ReleasedAtUtc IS NULL", so a racing second release
+        // matches no row and EF raises DbUpdateConcurrencyException (answered 409 Tool.NotAssigned) instead of
+        // silently overwriting the first release's timestamp.
+        builder.Property(a => a.ReleasedAtUtc).IsConcurrencyToken();
+
         // FK to AspNetUsers (WP1.3); 450 = Identity's key length.
         // Restrict: who assigned stays part of the assignment history.
         builder.Property(a => a.AssignedByUserId).HasMaxLength(WellKnownUserIds.MaxLength).IsRequired();
