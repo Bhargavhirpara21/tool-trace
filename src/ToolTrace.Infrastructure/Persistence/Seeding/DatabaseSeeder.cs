@@ -9,16 +9,21 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// Writes the seed datasets. Called by the API's startup path (Development/Demo, after migrations) and by the
 /// <c>seed</c> command-line entry point. Both operations are idempotent: re-running them never duplicates a row.
 /// </summary>
-public sealed class DatabaseSeeder(ToolTraceDbContext db, ILogger<DatabaseSeeder> logger)
+public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identitySeeder, ILogger<DatabaseSeeder> logger)
 {
     private const int PerfBatchSize = 250;
 
     /// <summary>
-    /// Seeds <see cref="DemoDataset"/> when the database holds no tools, machines or orders; otherwise does nothing.
+    /// Ensures the roles and demo users (<see cref="IdentitySeeder"/>), then seeds <see cref="DemoDataset"/> when the
+    /// database holds no tools, machines or orders.
     /// Returns whether it seeded.
     /// </summary>
     public async Task<bool> SeedDemoAsync(CancellationToken cancellationToken = default)
     {
+        // Roles and demo personas first, and always: the domain rows reference these users through foreign keys, and
+        // a database whose domain data predates WP1.3 still needs its personas completed.
+        await identitySeeder.SeedAsync();
+
         // EnableRetryOnFailure is on, so a user-initiated transaction must run inside the execution strategy,
         // which replays the whole block (emptiness check included) after a transient failure.
         IExecutionStrategy strategy = db.Database.CreateExecutionStrategy();

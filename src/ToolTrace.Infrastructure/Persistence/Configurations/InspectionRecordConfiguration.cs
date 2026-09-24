@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolTrace.Domain.Inspections;
 using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
@@ -16,8 +17,13 @@ internal sealed class InspectionRecordConfiguration : IEntityTypeConfiguration<I
         builder.Property(i => i.MeasuredWear).HasPrecision(6, 3);
         builder.Property(i => i.Notes).HasMaxLength(2000);
 
-        // No FK yet: AspNetUsers arrives in WP1.3, which adds the constraint.
+        // FK to AspNetUsers (WP1.3); 450 = Identity's key length.
+        // Restrict: who measured stays part of the inspection record.
         builder.Property(i => i.MeasuredByUserId).HasMaxLength(WellKnownUserIds.MaxLength).IsRequired();
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(i => i.MeasuredByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Measurement history is evidence: it must outlive any attempt to delete the tool.
         builder.HasOne(i => i.Tool)

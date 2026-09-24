@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
@@ -17,8 +18,13 @@ internal sealed class ToolAssignmentConfiguration : IEntityTypeConfiguration<Too
                 "[ReleasedAtUtc] IS NULL OR [ReleasedAtUtc] >= [AssignedAtUtc]"));
         builder.HasKey(a => a.Id);
 
-        // No FK yet: AspNetUsers arrives in WP1.3, which adds the constraint. 450 = Identity's key length.
+        // FK to AspNetUsers (WP1.3); 450 = Identity's key length.
+        // Restrict: who assigned stays part of the assignment history.
         builder.Property(a => a.AssignedByUserId).HasMaxLength(WellKnownUserIds.MaxLength).IsRequired();
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(a => a.AssignedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // History is the point of this table: deleting a tool or machine must not silently erase it,
         // so the database refuses the delete while assignment rows still reference it.

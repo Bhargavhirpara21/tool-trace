@@ -23,6 +23,7 @@ public static class DependencyInjection
         string? connectionString = configuration.GetConnectionString(ConnectionStringName);
 
         services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<IdentitySeeder>();
 
         services.AddDbContext<ToolTraceDbContext>(options =>
             options.UseSqlServer(connectionString, sql =>

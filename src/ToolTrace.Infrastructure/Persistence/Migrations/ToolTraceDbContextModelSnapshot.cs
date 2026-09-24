@@ -182,6 +182,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssignedByUserId");
+
                     b.HasIndex(new[] { "ToolId" }, "IX_ToolAssignments_ActiveTool")
                         .IsUnique()
                         .HasFilter("[ReleasedAtUtc] IS NULL");
@@ -235,6 +237,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TimestampUtc");
+
+                    b.HasIndex("UserId");
 
                     b.HasIndex(new[] { "EntityType", "EntityId", "TimestampUtc" }, "IX_AuditEntries_Entity");
 
@@ -292,6 +296,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ToolId");
 
+                    b.HasIndex("UploadedByUserId");
+
                     b.ToTable("Documents", null, t =>
                         {
                             t.HasCheckConstraint("CK_Documents_LinkedEntity", "([LinkedEntityType] = 'Tool' AND [ToolId] IS NOT NULL AND [ProductionOrderId] IS NULL) OR ([LinkedEntityType] = 'ProductionOrder' AND [ProductionOrderId] IS NOT NULL AND [ToolId] IS NULL)");
@@ -329,6 +335,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MeasuredByUserId");
 
                     b.HasIndex(new[] { "ToolId", "MeasuredAtUtc" }, "IX_InspectionRecords_ToolId_MeasuredAtUtc")
                         .IsDescending(false, true);
@@ -655,6 +663,12 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ToolTrace.Domain.Assignments.ToolAssignment", b =>
                 {
+                    b.HasOne("ToolTrace.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ToolTrace.Domain.Machines.Machine", "Machine")
                         .WithMany("Assignments")
                         .HasForeignKey("MachineId")
@@ -672,6 +686,15 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                     b.Navigation("Tool");
                 });
 
+            modelBuilder.Entity("ToolTrace.Domain.Auditing.AuditEntry", b =>
+                {
+                    b.HasOne("ToolTrace.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ToolTrace.Domain.Documents.Document", b =>
                 {
                     b.HasOne("ToolTrace.Domain.Orders.ProductionOrder", "ProductionOrder")
@@ -684,6 +707,12 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ToolId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ToolTrace.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("ProductionOrder");
 
                     b.Navigation("Tool");
@@ -691,6 +720,12 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ToolTrace.Domain.Inspections.InspectionRecord", b =>
                 {
+                    b.HasOne("ToolTrace.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("MeasuredByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ToolTrace.Domain.Tools.Tool", "Tool")
                         .WithMany("Inspections")
                         .HasForeignKey("ToolId")
