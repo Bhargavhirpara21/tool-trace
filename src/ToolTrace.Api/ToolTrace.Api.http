@@ -1,7 +1,22 @@
 @api = http://localhost:5080
 
-### Liveness — answers 200 "Healthy" whenever the process is up
+### Liveness: 200 whenever the process is up; runs no checks
 GET {{api}}/health/live
+
+### Readiness: 200 when the database answers, 503 when it does not; names each check
+GET {{api}}/health/ready
+
+### Ping (temporary, removed in WP1.4): 200 with an echo
+GET {{api}}/api/ping/5
+
+### Ping with n = 0: 400 application/problem+json with an errors object
+GET {{api}}/api/ping/0
+
+### Unknown route: 404 application/problem+json with a traceId
+GET {{api}}/api/tools/does-not-exist
+
+### OpenAPI document (Swagger UI is at {{api}}/swagger)
+GET {{api}}/swagger/v1/swagger.json
 
 ### Root
 GET {{api}}/
