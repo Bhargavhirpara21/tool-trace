@@ -44,6 +44,8 @@ public sealed class AuthResult
             httpContext.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        return TypedResults.Problem(statusCode: Status, detail: Detail);
+        // 423 has no default problem type in ASP.NET Core; point at its definition like the others do.
+        string? type = Status == StatusCodes.Status423Locked ? "https://www.rfc-editor.org/rfc/rfc4918#section-11.3" : null;
+        return TypedResults.Problem(statusCode: Status, detail: Detail, type: type);
     }
 }
