@@ -24,6 +24,10 @@ public sealed class ChangeToolStatusValidator : AbstractValidator<ChangeToolStat
 /// FR-2.3. The validator only checks that a known status was sent (400). Whether this tool may take it depends on the
 /// database, so the handler loads the one fact the rule needs, whether an open assignment exists, and lets
 /// <see cref="Tool.ChangeStatus"/> decide; a refusal is a <c>DomainRuleViolationException</c>, answered with 409.
+/// Read, decide and save are not one atomic step, so the save is guarded instead: <c>Tool.Status</c> is a concurrency
+/// token, the UPDATE only matches while the status is still the one read, and every assign/release writes the status.
+/// If an assignment was opened in between, the UPDATE matches no row and the resulting
+/// <c>DbUpdateConcurrencyException</c> is answered with 409 <c>Concurrency.Conflict</c>; nothing is saved.
 /// </summary>
 public sealed class ChangeToolStatusHandler(ToolTraceDbContext db) : IHandler<ChangeToolStatusCommand, ToolResponse?>
 {
@@ -53,7 +57,8 @@ public static class ChangeToolStatusEndpoint
             .WithName("ChangeToolStatus")
             .WithSummary("Changes a tool's status (Supervisor or Admin).")
             .WithDescription("409 naming the rule when the lifecycle forbids it, e.g. Tool.RetireWhileAssigned for a " +
-                "tool with an active assignment (FR-2.3) or Tool.InvalidTransition for a retired tool.")
+                "tool with an active assignment (FR-2.3) or Tool.InvalidTransition for a retired tool; " +
+                "409 Concurrency.Conflict when the tool changed (e.g. was assigned) while the request ran.")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 

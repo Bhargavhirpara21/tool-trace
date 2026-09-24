@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ToolTrace.Domain.Common;
 
 namespace ToolTrace.Api.Common.Errors;
@@ -13,6 +14,9 @@ namespace ToolTrace.Api.Common.Errors;
 public sealed partial class GlobalExceptionHandler(IProblemDetailsService problemDetails, ILogger<GlobalExceptionHandler> logger)
     : IExceptionHandler
 {
+    /// <summary>The <c>rule</c> of the 409 answered when an optimistic concurrency check fails.</summary>
+    public const string ConcurrencyConflictRule = "Concurrency.Conflict";
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         ProblemDetails problem = exception switch
@@ -23,6 +27,17 @@ public sealed partial class GlobalExceptionHandler(IProblemDetailsService proble
                 Title = "A business rule was violated.",
                 Detail = $"{violation.Rule}: {violation.Message}",
                 Extensions = { ["rule"] = violation.Rule },
+            },
+
+            // Optimistic concurrency: the row changed (or vanished) between this request's read and its write, so the
+            // decision was taken on stale data and nothing was saved. The client re-reads and retries.
+            DbUpdateConcurrencyException => new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "The resource was changed by another request.",
+                Detail = $"{ConcurrencyConflictRule}: another request changed this resource after it was read; " +
+                    "nothing was saved. Reload it and try again.",
+                Extensions = { ["rule"] = ConcurrencyConflictRule },
             },
 
             // Request-binding failures (unparsable route value, malformed JSON body). Their messages describe
