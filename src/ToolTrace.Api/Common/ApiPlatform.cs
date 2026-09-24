@@ -1,0 +1,34 @@
+using System.Diagnostics;
+using FluentValidation;
+using ToolTrace.Api.Common.Errors;
+using ToolTrace.Api.Common.Handlers;
+using ToolTrace.Api.Common.OpenApi;
+
+namespace ToolTrace.Api.Common;
+
+public static class ApiPlatform
+{
+    /// <summary>
+    /// The API spine every slice relies on: ProblemDetails for every error (FR-10.2), the global exception handler,
+    /// all FluentValidation validators and all <see cref="IHandler{TRequest, TResponse}"/> implementations of this
+    /// assembly, and the OpenAPI document.
+    /// </summary>
+    public static IServiceCollection AddApiPlatform(this IServiceCollection services)
+    {
+        services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+        {
+            // Every ProblemDetails, whichever component wrote it, carries the request path and a trace id (NFR-2).
+            context.ProblemDetails.Instance ??= context.HttpContext.Request.Path;
+            context.ProblemDetails.Extensions.TryAdd(
+                "traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier);
+        });
+        services.AddExceptionHandler<GlobalExceptionHandler>();
+
+        services.AddValidatorsFromAssembly(typeof(ApiPlatform).Assembly);
+        services.AddHandlersFromAssembly(typeof(ApiPlatform).Assembly);
+
+        services.AddApiDocumentation();
+
+        return services;
+    }
+}
