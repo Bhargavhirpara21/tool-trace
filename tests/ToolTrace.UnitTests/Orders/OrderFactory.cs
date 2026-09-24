@@ -1,0 +1,47 @@
+using ToolTrace.Domain.Common;
+using ToolTrace.Domain.Machines;
+using ToolTrace.Domain.Orders;
+using ToolTrace.Domain.Users;
+
+namespace ToolTrace.UnitTests.Orders;
+
+/// <summary>A clock pinned to one instant, so transition timestamps are deterministic.</summary>
+internal sealed class FixedClock(DateTime utcNow) : IClock
+{
+    public static readonly DateTime Instant = new(2026, 9, 7, 8, 30, 0, DateTimeKind.Utc);
+
+    public FixedClock()
+        : this(Instant)
+    {
+    }
+
+    public DateTime UtcNow { get; } = utcNow;
+}
+
+/// <summary>Builders for orders and transition inputs whose guards are satisfied unless a test says otherwise.</summary>
+internal static class OrderFactory
+{
+    public const string OrderNumber = "TT-1042";
+
+    public static readonly string[] Operator = [RoleNames.Operator];
+    public static readonly string[] Supervisor = [RoleNames.Supervisor];
+    public static readonly string[] Admin = [RoleNames.Admin];
+
+    /// <summary>A context satisfying every guard: machine Running and a reason/note present.</summary>
+    public static readonly TransitionContext AllGuardsSatisfied =
+        new() { MachineStatus = MachineStatus.Running, Reason = "Surface finish out of tolerance" };
+
+    public static ProductionOrder InState(OrderStatus status, int? machineId = 1, int quantity = 10) => new()
+    {
+        OrderNumber = OrderNumber,
+        PartNumber = "P-77",
+        Quantity = quantity,
+        DueDate = new DateOnly(2026, 12, 1),
+        Status = status,
+        MachineId = machineId,
+    };
+
+    /// <summary>The lowest role the PRD §5.2 table allows for each trigger.</summary>
+    public static string[] LeastRoleFor(OrderTrigger trigger) =>
+        trigger is OrderTrigger.Start or OrderTrigger.Finish ? Operator : Supervisor;
+}

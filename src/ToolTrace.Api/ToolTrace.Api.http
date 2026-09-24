@@ -127,3 +127,52 @@ Content-Type: application/json
 ### Inspection history (FR-6.2): newest first (MeasuredAtUtc DESC, Id DESC), paged
 GET {{api}}/api/tools/3/inspections?page=1&pageSize=5
 Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Orders (FR-5.3 basic): paged, filtered by status and machineId
+GET {{api}}/api/orders?page=1&pageSize=5&status=InProgress&machineId=4
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Create a Draft order (FR-5.1, Supervisor): 201; 409 Order.DuplicateOrderNumber on a second run
+# @name newOrder
+POST {{api}}/api/orders
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "orderNumber": "TT-9001", "partNumber": "P-77", "quantity": 10, "priority": "Normal", "dueDate": "2026-12-01", "machineId": 1 }
+
+### Edit it while it is a Draft: 200; after release the same request is 409 Order.NotEditable
+PATCH {{api}}/api/orders/{{newOrder.response.body.$.id}}
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "quantity": 12 }
+
+### State machine (FR-5.2): release (Supervisor) -> start, finish (any role) -> approve (Supervisor)
+POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/release
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+
+###
+POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/start
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+###
+POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/finish
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Reject back to InProgress (Supervisor): the note is required (400 without)
+POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/reject
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "note": "Burr on edge B" }
+
+### Approve (Supervisor): 409 Order.InvalidTransition unless the order is in QualityCheck
+POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/approve
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+
+### Cancel (Supervisor): a reason is required (400 without); Completed and Cancelled are terminal (409)
+POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/cancel
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "reason": "Customer withdrew" }
