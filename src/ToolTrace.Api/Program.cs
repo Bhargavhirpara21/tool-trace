@@ -1,6 +1,5 @@
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Health;
-using ToolTrace.Api.Common.OpenApi;
 using ToolTrace.Infrastructure;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.Infrastructure.Persistence.Seeding;
@@ -53,28 +52,8 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Demo"))
     await app.Services.SeedDatabaseAsync(SeedDataset.Demo, app.Logger);
 }
 
-// 4. Pipeline and endpoints: what happens to each request, in order. Registration order IS execution order.
-
-// Outermost, so it catches whatever any later middleware or endpoint throws: exception -> ProblemDetails.
-app.UseExceptionHandler();
-
-// Bodyless error responses (a 404 for an unknown route, a 405) become ProblemDetails too.
-app.UseStatusCodePages();
-
-// FR-10.1: Swagger UI and the OpenAPI document, deliberately also in the public Demo.
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Demo"))
-{
-    app.MapApiDocumentation();
-}
-
-// Routing picks the endpoint; authentication and authorization (WP1.3) must come after it, because an
-// authorization policy is endpoint metadata and is unknown until an endpoint has been matched.
-app.UseRouting();
-
-app.MapHealthEndpoints();
-app.MapApiEndpoints();
-
-app.MapGet("/", () => "ToolTrace API").ExcludeFromDescription();
+// 4. Pipeline and endpoints: what happens to each request, in order (see ApiPipeline, shared with the tests).
+app.UseApiPipeline();
 
 // 5. Start Kestrel and block until shutdown.
 await app.RunAsync();

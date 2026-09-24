@@ -53,11 +53,17 @@ public sealed partial class GlobalExceptionHandler(IProblemDetailsService proble
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
 
         // The exception is deliberately not passed on: nothing downstream may serialise it into the body.
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext
+        ProblemDetailsContext context = new() { HttpContext = httpContext, ProblemDetails = problem };
+
+        // The registered FallbackProblemDetailsWriter accepts every request, so false means it was unregistered.
+        // Returning false would leave the response with an empty body; the contract says ProblemDetails, always.
+        if (!await problemDetails.TryWriteAsync(context))
         {
-            HttpContext = httpContext,
-            ProblemDetails = problem,
-        });
+            await ActivatorUtilities.CreateInstance<FallbackProblemDetailsWriter>(httpContext.RequestServices)
+                .WriteAsync(context);
+        }
+
+        return true;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception while processing {Method} {Path}")]

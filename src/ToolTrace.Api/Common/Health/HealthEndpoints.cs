@@ -21,24 +21,43 @@ public static class HealthEndpoints
     /// A probe must answer quickly; without a bound, EF's retry-on-failure strategy would keep a readiness
     /// request hanging through all its retries while the database is down.
     /// </summary>
-    private static readonly TimeSpan ReadyCheckTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan ReadyCheckTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    private static bool IsReadyCheckWithoutTimeout(HealthCheckRegistration registration) =>
+        registration.Tags.Contains(ReadyTag) && registration.Timeout == Timeout.InfiniteTimeSpan;
+
+    /// <summary>
+    /// The readiness checks of Phase 1: the database only. A further check tagged <see cref="ReadyTag"/> (the blob
+    /// check of WP3.4) gets the readiness timeout too, whichever <c>AddHealthChecks()</c> call registers it.
+    /// </summary>
     public static IServiceCollection AddReadinessChecks(this IServiceCollection services)
     {
-        services.AddHealthChecks()
+        services.AddHealthProbes()
             .AddDbContextCheck<ToolTraceDbContext>(DatabaseCheckName, HealthStatus.Unhealthy, [ReadyTag]);
 
-        services.Configure<HealthCheckServiceOptions>(options =>
+        return services;
+    }
+
+    /// <summary>
+    /// The health-check service with the readiness timeout, without any check. <see cref="AddReadinessChecks"/>
+    /// builds on it; tests use it directly to register stub checks in place of the database.
+    /// </summary>
+    public static IHealthChecksBuilder AddHealthProbes(this IServiceCollection services)
+    {
+        // PostConfigure, not Configure: post-configure actions run after every Configure action, so the timeout also
+        // reaches ready checks that a later AddHealthChecks().AddXxx() call registers (e.g. inside AddInfrastructure).
+        // A timeout passed explicitly to AddXxx(...) is kept.
+        services.PostConfigure<HealthCheckServiceOptions>(options =>
         {
-            foreach (HealthCheckRegistration registration in options.Registrations.Where(r => r.Tags.Contains(ReadyTag)))
+            foreach (HealthCheckRegistration registration in options.Registrations.Where(IsReadyCheckWithoutTimeout))
             {
                 registration.Timeout = ReadyCheckTimeout;
             }
         });
 
-        return services;
+        return services.AddHealthChecks();
     }
 
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app)
