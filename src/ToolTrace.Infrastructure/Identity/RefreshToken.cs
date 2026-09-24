@@ -29,6 +29,4 @@ public class RefreshToken
 
     /// <summary>Set when the token was revoked (reuse detected in its family).</summary>
     public DateTime? RevokedAtUtc { get; set; }
-
-    public bool IsActive(DateTime now) => UsedAtUtc is null && RevokedAtUtc is null && ExpiresAtUtc > now;
 }

@@ -33,8 +33,6 @@ public sealed class AuthResult
         new(null, StatusCodes.Status423Locked,
             "The account is locked after repeated failed sign-ins. Try again when the lockout ends.", lockoutEnd);
 
-    public static AuthResult Refused(int status, string detail) => new(null, status, detail, null);
-
     /// <summary>The refusal as RFC 9457 ProblemDetails; only valid when <see cref="Tokens"/> is null.</summary>
     public ProblemHttpResult ToProblem(HttpContext httpContext, TimeProvider timeProvider)
     {
