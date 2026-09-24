@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ToolTrace.Api/ToolTrace.Api.csproj" />
+    <Project Path="src/ToolTrace.Domain/ToolTrace.Domain.csproj" />
+    <Project Path="src/ToolTrace.Infrastructure/ToolTrace.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ToolTrace.IntegrationTests/ToolTrace.IntegrationTests.csproj" />
+    <Project Path="tests/ToolTrace.UnitTests/ToolTrace.UnitTests.csproj" />
+  </Folder>
+</Solution>
