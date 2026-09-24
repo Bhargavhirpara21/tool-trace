@@ -19,7 +19,14 @@ internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
         // Enums are stored as their names: 'EndMill' is readable in a query, 0 is not,
         // and reordering the enum can never silently corrupt existing rows.
         builder.Property(t => t.Type).HasConversion<string>().HasMaxLength(20);
-        builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(20)
+            // FR-2.3 under concurrency. A status decision is taken on values read earlier (the status, and whether an
+            // open assignment exists), so every UPDATE/DELETE of a tool carries "AND Status = <the value read>".
+            // Opening or closing an assignment always writes the status in the same SaveChanges (assign -> InUse,
+            // release -> Available), so a retire racing an assign updates zero rows: EF throws
+            // DbUpdateConcurrencyException (409) instead of committing a Retired tool with an open assignment, and the
+            // losing assign rolls back its assignment insert with it. No schema change: a token, not a rowversion.
+            .IsConcurrencyToken();
 
         // decimal, never float: 6.350 mm must stay exactly 6.350. (6,3) = up to 999.999 mm.
         builder.Property(t => t.DiameterMm).HasPrecision(6, 3);

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -73,6 +74,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/boom", string () => throw new InvalidOperationException(SecretMessage));
         test.MapGet("/rule", string () =>
             throw new DomainRuleViolationException("Order.InvalidTransition", "Draft cannot move to Completed."));
+        test.MapGet("/concurrency", string () => throw new DbUpdateConcurrencyException(SecretMessage));
         test.MapPost("/body", (TestBody body) => TypedResults.Ok(body));
         test.MapGet("/query/{n:int}", ([AsParameters] TestQuery query) => TypedResults.Ok(query));
         test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);

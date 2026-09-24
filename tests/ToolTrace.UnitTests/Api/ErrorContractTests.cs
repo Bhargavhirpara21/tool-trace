@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ToolTrace.Api.Common.Errors;
 
 namespace ToolTrace.UnitTests.Api;
 
@@ -82,6 +83,16 @@ public abstract class ErrorContractTests<TApp>(TApp app)
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.Conflict);
         Assert.Equal("Order.InvalidTransition", problem.RootElement.GetProperty("rule").GetString());
         Assert.Contains("Order.InvalidTransition", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failed_concurrency_check_is_a_409_conflict_not_a_500()
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/test/concurrency", UriKind.Relative));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.Conflict);
+        Assert.Equal(GlobalExceptionHandler.ConcurrencyConflictRule, problem.RootElement.GetProperty("rule").GetString());
+        Assert.DoesNotContain("hunter2", problem.RootElement.GetRawText(), StringComparison.Ordinal);
     }
 
     [Theory]
