@@ -1,3 +1,7 @@
+using ToolTrace.Domain.Assignments;
+using ToolTrace.Domain.Documents;
+using ToolTrace.Domain.Inspections;
+
 namespace ToolTrace.Domain.Tools;
 
 /// <summary>A physical cutting tool in inventory (PRD §5.1).</summary>
@@ -27,4 +31,12 @@ public class Tool
 
     /// <summary>Home storage location, e.g. <c>A-01</c>.</summary>
     public required string StorageBin { get; set; }
+
+    /// <summary>Every assignment of this tool to a machine; at most one is open (FR-4.3).</summary>
+    public ICollection<ToolAssignment> Assignments { get; } = [];
+
+    /// <summary>Wear/quality measurements, the time series behind <see cref="CurrentWear"/>.</summary>
+    public ICollection<InspectionRecord> Inspections { get; } = [];
+
+    public ICollection<Document> Documents { get; } = [];
 }

@@ -1,0 +1,47 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ToolTrace.Domain.Assignments;
+using ToolTrace.Domain.Users;
+
+namespace ToolTrace.Infrastructure.Persistence.Configurations;
+
+internal sealed class ToolAssignmentConfiguration : IEntityTypeConfiguration<ToolAssignment>
+{
+    /// <summary>The filtered unique index that enforces FR-4.3; WP1.5 maps its violation to a 409.</summary>
+    public const string ActiveToolIndexName = "IX_ToolAssignments_ActiveTool";
+
+    public void Configure(EntityTypeBuilder<ToolAssignment> builder)
+    {
+        builder.ToTable("ToolAssignments", t =>
+            t.HasCheckConstraint("CK_ToolAssignments_ReleasedAfterAssigned",
+                "[ReleasedAtUtc] IS NULL OR [ReleasedAtUtc] >= [AssignedAtUtc]"));
+        builder.HasKey(a => a.Id);
+
+        // No FK yet: AspNetUsers arrives in WP1.3, which adds the constraint. 450 = Identity's key length.
+        builder.Property(a => a.AssignedByUserId).HasMaxLength(WellKnownUserIds.MaxLength).IsRequired();
+
+        // History is the point of this table: deleting a tool or machine must not silently erase it,
+        // so the database refuses the delete while assignment rows still reference it.
+        builder.HasOne(a => a.Tool)
+            .WithMany(t => t.Assignments)
+            .HasForeignKey(a => a.ToolId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(a => a.Machine)
+            .WithMany(m => m.Assignments)
+            .HasForeignKey(a => a.MachineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // FR-4.3: at most one open assignment per tool. Uniqueness applies only to rows WHERE ReleasedAtUtc IS NULL,
+        // so a tool can have any number of closed (historical) assignments but never two active ones.
+        builder.HasIndex(a => a.ToolId, ActiveToolIndexName)
+            .IsUnique()
+            .HasFilter("[ReleasedAtUtc] IS NULL");
+
+        // FR-4.4 history per tool and per machine, newest first; each also serves as the FK's index.
+        builder.HasIndex(a => new { a.ToolId, a.AssignedAtUtc }, "IX_ToolAssignments_ToolId_AssignedAtUtc")
+            .IsDescending(false, true);
+        builder.HasIndex(a => new { a.MachineId, a.AssignedAtUtc }, "IX_ToolAssignments_MachineId_AssignedAtUtc")
+            .IsDescending(false, true);
+    }
+}
