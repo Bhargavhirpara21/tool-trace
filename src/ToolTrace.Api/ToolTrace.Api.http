@@ -99,3 +99,31 @@ Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "machineNumber": "M-09", "name": "5-axis mill", "type": "Mill", "location": "Hall 2 / Bay 1" }
+
+### Assign a tool (FR-4.1): 201 and the tool becomes InUse; a second run is 409 Tool.AlreadyAssigned.
+### Also 409 Tool.NotAvailable for a Worn/Retired tool (EM-0005, EM-0006) and Machine.InMaintenance for M-06 (id 6).
+POST {{api}}/api/tools/3/assignments
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "machineId": 2 }
+
+### Which machine is the tool on: 200, or 404 when it is not mounted
+GET {{api}}/api/tools/3/assignments/current
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Release it (FR-4.2): 200, the assignment is closed (kept as history) and the tool is Available again;
+### a second run is 409 Tool.NotAssigned
+POST {{api}}/api/tools/3/assignments/current/release
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Log an inspection (FR-6.1): 201; the inspector and the UTC time come from the token and the server clock
+POST {{api}}/api/tools/3/inspections
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "measuredWear": 0.042, "passed": true, "notes": "routine check" }
+
+### Inspection history (FR-6.2): newest first (MeasuredAtUtc DESC, Id DESC), paged
+GET {{api}}/api/tools/3/inspections?page=1&pageSize=5
+Authorization: Bearer {{login.response.body.$.accessToken}}
