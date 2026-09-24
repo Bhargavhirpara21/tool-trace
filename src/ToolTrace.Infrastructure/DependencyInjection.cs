@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ToolTrace.Infrastructure.Identity;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.Infrastructure.Persistence.Seeding;
@@ -52,7 +53,11 @@ public static class DependencyInjection
                 options.Lockout.AllowedForNewUsers = true;
             })
             .AddRoles<IdentityRole>()
-            .AddEntityFrameworkStores<ToolTraceDbContext>();
+            .AddEntityFrameworkStores<ToolTraceDbContext>()
+            .AddUserManager<ToolTraceUserManager>();
+
+        // ToolTraceUserManager stamps lockout ends with it (tests can substitute a fixed clock).
+        services.TryAddSingleton(TimeProvider.System);
 
         return services;
     }

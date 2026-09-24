@@ -22,7 +22,7 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
     {
         // Roles and demo personas first, and always: the domain rows reference these users through foreign keys, and
         // a database whose domain data predates WP1.3 still needs its personas completed.
-        await identitySeeder.SeedAsync();
+        await identitySeeder.SeedAsync(cancellationToken);
 
         // EnableRetryOnFailure is on, so a user-initiated transaction must run inside the execution strategy,
         // which replays the whole block (emptiness check included) after a transient failure.
