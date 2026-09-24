@@ -72,7 +72,7 @@ public sealed class CreateMachineHandler(ToolTraceDbContext db) : IHandler<Creat
 public static class CreateMachineEndpoint
 {
     public static RouteHandlerBuilder MapCreateMachine(this IEndpointRouteBuilder group) =>
-        group.MapPost("/", HandleAsync)
+        group.MapPost("", HandleAsync)
             .RequireAuthorization(AuthPolicies.Supervisor)
             .WithName("CreateMachine")
             .WithSummary("Adds a machine (Supervisor or Admin).")

@@ -69,7 +69,7 @@ public sealed class ListToolsHandler(ToolTraceDbContext db) : IHandler<ListTools
 public static class ListToolsEndpoint
 {
     public static RouteHandlerBuilder MapListTools(this IEndpointRouteBuilder group) =>
-        group.MapGet("/", HandleAsync)
+        group.MapGet("", HandleAsync)
             .WithName("ListTools")
             .WithSummary("Lists tools one page at a time, with sorting and filters (any authenticated role).")
             .WithDescription("400 when page or pageSize is below 1 or sort names a column outside the whitelist.");

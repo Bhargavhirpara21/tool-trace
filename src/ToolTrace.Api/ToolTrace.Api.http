@@ -6,14 +6,8 @@ GET {{api}}/health/live
 ### Readiness: 200 when the database answers, 503 when it does not; names each check
 GET {{api}}/health/ready
 
-### Ping (temporary, removed in WP1.4): 200 with an echo
-GET {{api}}/api/ping/5
-
-### Ping with n = 0: 400 application/problem+json with an errors object
-GET {{api}}/api/ping/0
-
 ### Unknown route: 404 application/problem+json with a traceId
-GET {{api}}/api/tools/does-not-exist
+GET {{api}}/api/does-not-exist
 
 ### OpenAPI document (Swagger UI is at {{api}}/swagger)
 GET {{api}}/swagger/v1/swagger.json
@@ -32,10 +26,6 @@ Content-Type: application/json
 GET {{api}}/api/auth/me
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Admin-only (temporary, removed in WP1.4): 403 for the operator token above, 200 for an admin token
-GET {{api}}/api/ping/admin
-Authorization: Bearer {{login.response.body.$.accessToken}}
-
 ### Refresh: 200 with a new pair; sending the same refresh token again is a 401 and revokes the family
 POST {{api}}/api/auth/refresh
 Content-Type: application/json
@@ -47,3 +37,65 @@ POST {{api}}/api/auth/register
 Content-Type: application/json
 
 { "email": "someone@example.com", "password": "Str0ng!Pass" }
+
+### Login as the supervisor (create, update and status change need Supervisor; delete needs Admin)
+# @name supervisor
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "supervisor@tooltrace.demo", "password": "Demo123!" }
+
+### Tools, page 2 of 5, sorted, filtered: items, page, pageSize, totalCount, totalPages
+GET {{api}}/api/tools?page=2&pageSize=5&sort=toolNumber&status=Available
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Tools, text search on Name/ToolNumber, highest wear first; pageSize above 100 is clamped to 100
+GET {{api}}/api/tools?search=reamer&sort=-currentWear&pageSize=5000
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Sort outside the whitelist: 400 ProblemDetails with errors.Sort
+GET {{api}}/api/tools?sort=%3B%20DROP%20TABLE%20Tools--
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### One tool: 200, or 404 ProblemDetails
+GET {{api}}/api/tools/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Create a tool: 201 with a Location header; 409 Tool.DuplicateToolNumber on a second run; 403 for the operator
+# @name createTool
+POST {{api}}/api/tools
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "toolNumber": "EM-0100", "name": "Solid carbide end mill 6 mm 3F", "type": "EndMill", "diameterMm": 6.0,
+  "coating": "AlTiN", "maxWearLimit": 0.25, "storageBin": "A-10" }
+
+### Update the description (ToolNumber, CurrentWear and Status are not editable here)
+PUT {{api}}/api/tools/{{createTool.response.body.$.id}}
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Solid carbide end mill 6 mm 3F long", "type": "EndMill", "diameterMm": 6.0, "coating": null,
+  "maxWearLimit": 0.25, "storageBin": "A-11" }
+
+### Change the status (FR-2.3): 409 Tool.RetireWhileAssigned for an assigned tool such as EM-0001
+PATCH {{api}}/api/tools/1
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "status": "Retired" }
+
+### Delete a tool: Admin only (403 for the supervisor); 409 Tool.HasHistory for a tool with history
+DELETE {{api}}/api/tools/{{createTool.response.body.$.id}}
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+
+### Machines: the same paging, sorting and filtering contract
+GET {{api}}/api/machines?page=1&pageSize=3&sort=-machineNumber&status=Idle
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Create a machine: 201; 409 Machine.DuplicateMachineNumber on a second run
+POST {{api}}/api/machines
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "machineNumber": "M-09", "name": "5-axis mill", "type": "Mill", "location": "Hall 2 / Bay 1" }

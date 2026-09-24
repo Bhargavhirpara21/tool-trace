@@ -10,9 +10,9 @@ public abstract class ErrorContractTests<TApp>(TApp app)
     private const string ProblemJson = "application/problem+json";
 
     [Fact]
-    public async Task Ping_with_a_positive_number_reaches_the_handler()
+    public async Task A_valid_route_value_reaches_the_endpoint()
     {
-        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/api/ping/5", UriKind.Relative));
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/test/query/5", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using JsonDocument body = await ReadJsonAsync(response);
@@ -22,9 +22,9 @@ public abstract class ErrorContractTests<TApp>(TApp app)
     [Theory]
     [InlineData(0)]
     [InlineData(-3)]
-    public async Task Ping_with_a_non_positive_number_is_rejected_before_the_handler(int n)
+    public async Task An_invalid_route_value_is_rejected_before_the_endpoint(int n)
     {
-        HttpResponseMessage response = await app.Client.GetAsync(new Uri($"/api/ping/{n}", UriKind.Relative));
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri($"/test/query/{n}", UriKind.Relative));
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         JsonElement errors = problem.RootElement.GetProperty("errors");
@@ -98,7 +98,7 @@ public abstract class ErrorContractTests<TApp>(TApp app)
 
         (await AssertProblemAsync(await GetAsync("/api/nope", accept), HttpStatusCode.NotFound)).Dispose();
 
-        using JsonDocument invalid = await AssertProblemAsync(await GetAsync("/api/ping/0", accept), HttpStatusCode.BadRequest);
+        using JsonDocument invalid = await AssertProblemAsync(await GetAsync("/test/query/0", accept), HttpStatusCode.BadRequest);
         Assert.True(invalid.RootElement.GetProperty("errors").TryGetProperty("N", out _));
     }
 

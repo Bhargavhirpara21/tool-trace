@@ -22,7 +22,9 @@ public sealed class OpenApiSecurityTests(DevelopmentPipelineApp app) : IClassFix
 
     [Theory]
     [InlineData("/api/auth/me", "get", true)]
-    [InlineData("/api/ping/admin", "get", true)]
+    [InlineData("/api/tools/{id}", "delete", true)]
+    [InlineData("/api/tools", "get", true)]
+    [InlineData("/api/machines", "post", true)]
     [InlineData("/api/auth/login", "post", false)]
     [InlineData("/api/auth/register", "post", false)]
     [InlineData("/api/auth/refresh", "post", false)]

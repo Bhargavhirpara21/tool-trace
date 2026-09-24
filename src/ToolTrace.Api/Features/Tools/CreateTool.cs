@@ -76,7 +76,7 @@ public sealed class CreateToolHandler(ToolTraceDbContext db) : IHandler<CreateTo
 public static class CreateToolEndpoint
 {
     public static RouteHandlerBuilder MapCreateTool(this IEndpointRouteBuilder group) =>
-        group.MapPost("/", HandleAsync)
+        group.MapPost("", HandleAsync)
             .RequireAuthorization(AuthPolicies.Supervisor)
             .WithName("CreateTool")
             .WithSummary("Adds a tool to inventory (Supervisor or Admin).")

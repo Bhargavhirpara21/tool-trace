@@ -66,7 +66,7 @@ public sealed class ListMachinesHandler(ToolTraceDbContext db)
 public static class ListMachinesEndpoint
 {
     public static RouteHandlerBuilder MapListMachines(this IEndpointRouteBuilder group) =>
-        group.MapGet("/", HandleAsync)
+        group.MapGet("", HandleAsync)
             .WithName("ListMachines")
             .WithSummary("Lists machines one page at a time, with sorting and filters (any authenticated role).")
             .WithDescription("400 when page or pageSize is below 1 or sort names a column outside the whitelist.");

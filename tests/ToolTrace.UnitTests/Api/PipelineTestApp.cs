@@ -64,6 +64,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         builder.Services.AddInfrastructure(builder.Configuration);
         builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
         builder.Services.AddScoped<IValidator<TestBody>, TestBodyValidator>();
+        builder.Services.AddScoped<IValidator<TestQuery>, TestQueryValidator>();
 
         _app = builder.Build();
         _app.UseApiPipeline();
@@ -73,6 +74,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/rule", string () =>
             throw new DomainRuleViolationException("Order.InvalidTransition", "Draft cannot move to Completed."));
         test.MapPost("/body", (TestBody body) => TypedResults.Ok(body));
+        test.MapGet("/query/{n:int}", ([AsParameters] TestQuery query) => TypedResults.Ok(query));
         test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);
         test.MapGet("/supervisor", () => "supervisor+").RequireAuthorization(AuthPolicies.Supervisor);
         test.MapGet("/admin", () => "admin").RequireAuthorization(AuthPolicies.Admin);
@@ -100,6 +102,14 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
             RuleFor(body => body.Name).NotEmpty();
             RuleFor(body => body.Quantity).GreaterThan(0);
         }
+    }
+
+    /// <summary>Route values bound through [AsParameters], the way list and lookup requests are validated.</summary>
+    public sealed record TestQuery(int N);
+
+    public sealed class TestQueryValidator : AbstractValidator<TestQuery>
+    {
+        public TestQueryValidator() => RuleFor(query => query.N).GreaterThan(0).WithMessage("N must be greater than 0.");
     }
 
     public sealed class StubHealthCheck : IHealthCheck
