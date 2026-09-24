@@ -47,6 +47,29 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasFilter("[NormalizedName] IS NOT NULL");
 
                     b.ToTable("AspNetRoles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = "3c7a1f52-2b8e-4d19-a6f0-0000000000a1",
+                            ConcurrencyStamp = "3c7a1f52-2b8e-4d19-a6f0-0000000000a1",
+                            Name = "Admin",
+                            NormalizedName = "ADMIN"
+                        },
+                        new
+                        {
+                            Id = "3c7a1f52-2b8e-4d19-a6f0-0000000000a2",
+                            ConcurrencyStamp = "3c7a1f52-2b8e-4d19-a6f0-0000000000a2",
+                            Name = "Supervisor",
+                            NormalizedName = "SUPERVISOR"
+                        },
+                        new
+                        {
+                            Id = "3c7a1f52-2b8e-4d19-a6f0-0000000000a3",
+                            ConcurrencyStamp = "3c7a1f52-2b8e-4d19-a6f0-0000000000a3",
+                            Name = "Operator",
+                            NormalizedName = "OPERATOR"
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

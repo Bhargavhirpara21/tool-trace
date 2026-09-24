@@ -1,32 +1,22 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
-using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
 
 /// <summary>
-/// Ensures the three roles and the three demo personas exist and can sign in. Idempotent, and it runs before the
-/// domain seed on every seeding pass: the domain rows reference these users through foreign keys.
+/// Ensures the three demo personas exist, can sign in and hold their role (the roles themselves come from a
+/// migration, see IdentityRoleConfiguration). Idempotent, and it runs before the domain seed on every seeding pass:
+/// the domain rows reference these users through foreign keys.
 /// A persona row may already exist as a password-less placeholder (inserted by the UserForeignKeys migration on a
 /// database seeded before WP1.3); it is completed here. A persona that already has a password is left alone.
 /// </summary>
 public sealed class IdentitySeeder(
-    RoleManager<IdentityRole> roleManager,
     UserManager<ApplicationUser> userManager,
     ILogger<IdentitySeeder> logger)
 {
     public async Task SeedAsync()
     {
-        foreach (string role in RoleNames.All)
-        {
-            if (!await roleManager.RoleExistsAsync(role))
-            {
-                EnsureSucceeded(await roleManager.CreateAsync(new IdentityRole(role)), $"create role {role}");
-                logger.LogInformation("Created role {Role}", role);
-            }
-        }
-
         foreach (DemoUser demo in DemoUsers.All)
         {
             await EnsureDemoUserAsync(demo);
