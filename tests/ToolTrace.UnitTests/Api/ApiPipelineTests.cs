@@ -1,0 +1,100 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace ToolTrace.UnitTests.Api;
+
+public sealed class ApiPipelineTests(PipelineTestApp app) : IClassFixture<PipelineTestApp>
+{
+    private const string ProblemJson = "application/problem+json";
+
+    [Fact]
+    public async Task Ping_with_a_positive_number_reaches_the_handler()
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/api/ping/5", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument body = await ReadJsonAsync(response);
+        Assert.Equal(5, body.RootElement.GetProperty("n").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    public async Task Ping_with_a_non_positive_number_is_rejected_before_the_handler(int n)
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri($"/api/ping/{n}", UriKind.Relative));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        JsonElement errors = problem.RootElement.GetProperty("errors");
+        Assert.Equal("N must be greater than 0.", errors.GetProperty("N")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Every_invalid_field_of_a_json_body_is_reported()
+    {
+        HttpResponseMessage response = await app.Client.PostAsJsonAsync(
+            new Uri("/test/body", UriKind.Relative), new PipelineTestApp.TestBody(Name: "", Quantity: 0));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        JsonElement errors = problem.RootElement.GetProperty("errors");
+        Assert.True(errors.TryGetProperty("Name", out _));
+        Assert.True(errors.TryGetProperty("Quantity", out _));
+    }
+
+    [Fact]
+    public async Task A_malformed_json_body_is_a_400_not_a_500()
+    {
+        using StringContent content = new("{ not json", System.Text.Encoding.UTF8, "application/json");
+        HttpResponseMessage response = await app.Client.PostAsync(new Uri("/test/body", UriKind.Relative), content);
+
+        (await AssertProblemAsync(response, HttpStatusCode.BadRequest)).Dispose();
+    }
+
+    [Fact]
+    public async Task An_unknown_route_is_a_404_problem_with_a_trace_id()
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/api/tools/does-not-exist", UriKind.Relative));
+
+        (await AssertProblemAsync(response, HttpStatusCode.NotFound)).Dispose();
+    }
+
+    [Fact]
+    public async Task An_unhandled_exception_is_a_500_problem_without_internals()
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/test/boom", UriKind.Relative));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.InternalServerError);
+        string raw = problem.RootElement.GetRawText();
+        Assert.DoesNotContain("hunter2", raw, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(InvalidOperationException), raw, StringComparison.Ordinal);
+        Assert.DoesNotContain(" at ", raw, StringComparison.Ordinal);
+        Assert.DoesNotContain("stack", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("exception", raw, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_domain_rule_violation_is_a_409_naming_the_rule()
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/test/rule", UriKind.Relative));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.Conflict);
+        Assert.Equal("Order.InvalidTransition", problem.RootElement.GetProperty("rule").GetString());
+        Assert.Contains("Order.InvalidTransition", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    private static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode expected)
+    {
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(ProblemJson, response.Content.Headers.ContentType?.MediaType);
+
+        JsonDocument problem = await ReadJsonAsync(response);
+        Assert.Equal((int)expected, problem.RootElement.GetProperty("status").GetInt32());
+        Assert.False(string.IsNullOrEmpty(problem.RootElement.GetProperty("traceId").GetString()));
+        Assert.Equal(response.RequestMessage!.RequestUri!.AbsolutePath, problem.RootElement.GetProperty("instance").GetString());
+        return problem;
+    }
+
+    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+}

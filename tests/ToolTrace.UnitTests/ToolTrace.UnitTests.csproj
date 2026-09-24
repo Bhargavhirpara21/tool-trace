@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -19,6 +20,8 @@
     <ProjectReference Include="..\..\src\ToolTrace.Domain\ToolTrace.Domain.csproj" />
     <!-- For the pure, database-free seed dataset builders and the seed command-line parser. -->
     <ProjectReference Include="..\..\src\ToolTrace.Infrastructure\ToolTrace.Infrastructure.csproj" />
+    <!-- For database-free tests of the HTTP pipeline on an in-memory TestServer. -->
+    <ProjectReference Include="..\..\src\ToolTrace.Api\ToolTrace.Api.csproj" />
   </ItemGroup>
 
 </Project>
