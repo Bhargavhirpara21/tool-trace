@@ -4,20 +4,25 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using ToolTrace.Api.Common;
+using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Health;
 using ToolTrace.Api.Common.Validation;
+using ToolTrace.Api.Features.Auth;
 using ToolTrace.Domain.Common;
+using ToolTrace.Infrastructure;
 
 namespace ToolTrace.UnitTests.Api;
 
 /// <summary>
 /// The real API platform and the real pipeline (<see cref="ApiPipeline.UseApiPipeline"/>, exactly what Program.cs
-/// calls) on an in-memory TestServer, without a database: the readiness check is a switchable stub instead.
-/// A few extra endpoints under <c>/test</c> throw on purpose.
+/// calls) on an in-memory TestServer, without a database: the readiness check is a switchable stub instead, and the
+/// infrastructure is registered without a connection string (no test here reaches the database). Authentication is
+/// real, with <see cref="Jwt"/> as its settings. Extra endpoints under <c>/test</c> throw on purpose or are role-guarded.
 /// </summary>
 public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 {
@@ -25,9 +30,20 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 
     public const string StubReadyCheckName = "stub-ready";
 
+    /// <summary>The JWT settings of the test app, test-only key included.</summary>
+    public static JwtOptions Jwt { get; } = new()
+    {
+        Issuer = "ToolTrace",
+        Audience = "ToolTrace.Clients",
+        SigningKey = "test-only-signing-key-for-the-in-memory-pipeline-0123456789abcdef",
+    };
+
     private WebApplication? _app;
 
     public HttpClient Client { get; private set; } = null!;
+
+    /// <summary>Signs access tokens with the app's own settings.</summary>
+    public AccessTokenFactory Tokens { get; private set; } = null!;
 
     /// <summary>The only ready check. Tests that make it unhealthy must restore it.</summary>
     public StubHealthCheck ReadyCheck { get; } = new();
@@ -37,7 +53,15 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = environmentName });
         builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Jwt:Issuer"] = Jwt.Issuer,
+            ["Jwt:Audience"] = Jwt.Audience,
+            ["Jwt:SigningKey"] = Jwt.SigningKey,
+        });
         builder.Services.AddApiPlatform();
+        builder.Services.AddApiAuthentication(builder.Configuration);
+        builder.Services.AddInfrastructure(builder.Configuration);
         builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
         builder.Services.AddScoped<IValidator<TestBody>, TestBodyValidator>();
 
@@ -49,9 +73,13 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/rule", string () =>
             throw new DomainRuleViolationException("Order.InvalidTransition", "Draft cannot move to Completed."));
         test.MapPost("/body", (TestBody body) => TypedResults.Ok(body));
+        test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);
+        test.MapGet("/supervisor", () => "supervisor+").RequireAuthorization(AuthPolicies.Supervisor);
+        test.MapGet("/admin", () => "admin").RequireAuthorization(AuthPolicies.Admin);
 
         await _app.StartAsync();
         Client = _app.GetTestClient();
+        Tokens = _app.Services.GetRequiredService<AccessTokenFactory>();
     }
 
     public async Task DisposeAsync()

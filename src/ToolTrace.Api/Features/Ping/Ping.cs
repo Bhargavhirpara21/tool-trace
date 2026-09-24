@@ -37,6 +37,7 @@ public static class PingEndpoint
 {
     public static RouteHandlerBuilder MapPing(this IEndpointRouteBuilder group) =>
         group.MapGet("/{n:int}", HandleAsync)
+            .AllowAnonymous()
             .WithName("Ping")
             .WithSummary("Echoes a positive number (temporary pipeline check).")
             .WithDescription("Returns 400 ProblemDetails with an errors object when n is 0 or negative.");

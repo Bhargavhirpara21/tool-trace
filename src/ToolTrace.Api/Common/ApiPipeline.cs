@@ -27,6 +27,11 @@ public static class ApiPipeline
         // authorization policy is endpoint metadata and is unknown until an endpoint has been matched.
         app.UseRouting();
 
+        // Authentication turns a bearer token into the request's ClaimsPrincipal (who); authorization then evaluates
+        // the matched endpoint's policy against it (may they). 401 = unknown caller, 403 = known but not allowed.
+        app.UseAuthentication();
+        app.UseAuthorization();
+
         app.MapHealthEndpoints();
         app.MapApiEndpoints();
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolTrace.Domain.Auditing;
 using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
@@ -19,8 +20,13 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         // nvarchar(max): a change set has no natural upper bound.
         builder.Property(a => a.ChangesJson);
 
-        // No FK yet: AspNetUsers arrives in WP1.3, which adds the constraint.
+        // FK to AspNetUsers (WP1.3); 450 = Identity's key length.
+        // Restrict: the audit trail keeps naming its actor.
         builder.Property(a => a.UserId).HasMaxLength(WellKnownUserIds.MaxLength).IsRequired();
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(a => a.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // FR-9.2 filters: "history of this entity" and "what happened in this date range".
         builder.HasIndex(a => new { a.EntityType, a.EntityId, a.TimestampUtc }, "IX_AuditEntries_Entity");

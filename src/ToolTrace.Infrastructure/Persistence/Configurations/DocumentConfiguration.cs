@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolTrace.Domain.Documents;
 using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
@@ -20,8 +21,13 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         builder.Property(d => d.ContentType).HasMaxLength(100).IsRequired();
         builder.Property(d => d.LinkedEntityType).HasConversion<string>().HasMaxLength(20);
 
-        // No FK yet: AspNetUsers arrives in WP1.3, which adds the constraint.
+        // FK to AspNetUsers (WP1.3); 450 = Identity's key length.
+        // Restrict: who uploaded a document stays answerable.
         builder.Property(d => d.UploadedByUserId).HasMaxLength(WellKnownUserIds.MaxLength).IsRequired();
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(d => d.UploadedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Deleting an owner must go through the application, which also removes the blob (Phase 3, FR-7);
         // a database cascade would orphan the files in Blob Storage.

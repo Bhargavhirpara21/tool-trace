@@ -1,0 +1,70 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using ToolTrace.Api.Features.Auth;
+using ToolTrace.Infrastructure.Identity;
+
+namespace ToolTrace.Api.Common.Auth;
+
+public static class AuthenticationSetup
+{
+    /// <summary>The claim that carries roles, both when issuing and when validating (no inbound claim mapping).</summary>
+    public const string RoleClaimType = "role";
+
+    /// <summary>
+    /// FR-1.1 / FR-1.2: JWT bearer authentication with strict validation, the named policies, the sign-in manager
+    /// (password check with lockout) and the token service. Nothing here reads the signing key eagerly, so
+    /// <c>dotnet ef</c> can still build the host without secrets; the key is validated on start.
+    /// </summary>
+    public static IServiceCollection AddApiAuthentication(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+
+        // Configured lazily from the validated JwtOptions: resolving them the first time runs JwtOptionsValidator.
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
+            {
+                JwtOptions jwt = jwtOptions.Value;
+
+                // Keep the JWT claim names as issued ("sub", "role"), instead of the legacy XML-schema claim URIs.
+                bearer.MapInboundClaims = false;
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = jwt.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwt.Audience,
+                    ValidateLifetime = true,
+                    RequireExpirationTime = true,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(jwt.SigningKeyBytes),
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+
+                    // Expired means expired: no default five-minute grace period on a fifteen-minute token.
+                    ClockSkew = TimeSpan.Zero,
+                    NameClaimType = JwtRegisteredClaimNames.Sub,
+                    RoleClaimType = RoleClaimType,
+                };
+            });
+
+        services.AddAuthorizationBuilder().AddToolTracePolicies();
+
+        // The sign-in manager needs the authentication services above, so it is registered here, not in
+        // Infrastructure. The API uses only CheckPasswordSignInAsync (password check plus lockout accounting).
+        new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole), services).AddSignInManager();
+
+        services.AddSingleton<AccessTokenFactory>();
+        services.AddScoped<AuthTokenService>();
+
+        return services;
+    }
+}

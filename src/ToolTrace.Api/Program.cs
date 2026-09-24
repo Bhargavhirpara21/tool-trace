@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Options;
 using ToolTrace.Api.Common;
+using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Health;
 using ToolTrace.Infrastructure;
 using ToolTrace.Infrastructure.Persistence;
@@ -27,6 +29,7 @@ builder.Host.UseDefaultServiceProvider((context, options) =>
 
 // 2. DI registrations: tell the container what exists. Nothing runs yet.
 builder.Services.AddApiPlatform();
+builder.Services.AddApiAuthentication(builder.Configuration);
 builder.Services.AddReadinessChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -40,6 +43,22 @@ if (isSeedCommand)
     await app.Services.MigrateDatabaseAsync(app.Logger);
     await app.Services.SeedDatabaseAsync(seedDataset, app.Logger);
     return 0;
+}
+
+// Fail fast, before migrating anything: the API cannot issue or validate a token without a valid signing key (NFR-1).
+// ValidateOnStart would also catch it, but only after migration and seeding. The seed command above never needs it.
+try
+{
+    _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+}
+catch (OptionsValidationException exception)
+{
+    app.Logger.LogCritical("Invalid JWT configuration, the API will not start: {Failures}",
+        string.Join(" ", exception.Failures));
+
+    // Disposing the host flushes the console logger, so the message is on screen before the process exits.
+    await app.DisposeAsync();
+    return 1;
 }
 
 // D-06 / ADR-006: in Development and Demo the app migrates its own database at startup.

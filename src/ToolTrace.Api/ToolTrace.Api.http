@@ -20,3 +20,30 @@ GET {{api}}/swagger/v1/swagger.json
 
 ### Root
 GET {{api}}/
+
+### Login as a demo persona (admin@, supervisor@ or operator@tooltrace.demo): 200 with accessToken + refreshToken
+# @name login
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "operator@tooltrace.demo", "password": "Demo123!" }
+
+### Who am I: 200 with the token's claims (401 ProblemDetails without the header)
+GET {{api}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Admin-only (temporary, removed in WP1.4): 403 for the operator token above, 200 for an admin token
+GET {{api}}/api/ping/admin
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Refresh: 200 with a new pair; sending the same refresh token again is a 401 and revokes the family
+POST {{api}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{login.response.body.$.refreshToken}}" }
+
+### Register: 201 with tokens; the account is always an Operator
+POST {{api}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "someone@example.com", "password": "Str0ng!Pass" }
