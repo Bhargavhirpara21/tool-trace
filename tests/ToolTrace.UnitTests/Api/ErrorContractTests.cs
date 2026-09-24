@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace ToolTrace.UnitTests.Api;
 
-public sealed class ApiPipelineTests(PipelineTestApp app) : IClassFixture<PipelineTestApp>
+public abstract class ErrorContractTests<TApp>(TApp app)
+    where TApp : PipelineTestApp
 {
     private const string ProblemJson = "application/problem+json";
 
@@ -83,6 +84,31 @@ public sealed class ApiPipelineTests(PipelineTestApp app) : IClassFixture<Pipeli
         Assert.Contains("Order.InvalidTransition", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("text/html")]
+    [InlineData("application/xml")]
+    public async Task A_client_that_accepts_no_json_still_gets_problem_details(string accept)
+    {
+        using JsonDocument crash = await AssertProblemAsync(
+            await GetAsync("/test/boom", accept), HttpStatusCode.InternalServerError);
+        Assert.DoesNotContain("hunter2", crash.RootElement.GetRawText(), StringComparison.Ordinal);
+
+        using JsonDocument rule = await AssertProblemAsync(await GetAsync("/test/rule", accept), HttpStatusCode.Conflict);
+        Assert.Equal("Order.InvalidTransition", rule.RootElement.GetProperty("rule").GetString());
+
+        (await AssertProblemAsync(await GetAsync("/api/nope", accept), HttpStatusCode.NotFound)).Dispose();
+
+        using JsonDocument invalid = await AssertProblemAsync(await GetAsync("/api/ping/0", accept), HttpStatusCode.BadRequest);
+        Assert.True(invalid.RootElement.GetProperty("errors").TryGetProperty("N", out _));
+    }
+
+    private async Task<HttpResponseMessage> GetAsync(string path, string accept)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        request.Headers.Accept.ParseAdd(accept);
+        return await app.Client.SendAsync(request);
+    }
+
     private static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode expected)
     {
         Assert.Equal(expected, response.StatusCode);
@@ -98,3 +124,11 @@ public sealed class ApiPipelineTests(PipelineTestApp app) : IClassFixture<Pipeli
     private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 }
+
+/// <summary>Development: the developer exception page is on, so a leaked stack trace would appear here first.</summary>
+public sealed class DevelopmentErrorContractTests(DevelopmentPipelineApp app)
+    : ErrorContractTests<DevelopmentPipelineApp>(app), IClassFixture<DevelopmentPipelineApp>;
+
+/// <summary>Production: binding failures take the bodyless-400 path through the status-code-pages middleware.</summary>
+public sealed class ProductionErrorContractTests(ProductionPipelineApp app)
+    : ErrorContractTests<ProductionPipelineApp>(app), IClassFixture<ProductionPipelineApp>;

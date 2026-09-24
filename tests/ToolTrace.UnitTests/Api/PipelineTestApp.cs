@@ -5,41 +5,44 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using ToolTrace.Api.Common;
+using ToolTrace.Api.Common.Health;
 using ToolTrace.Api.Common.Validation;
 using ToolTrace.Domain.Common;
 
 namespace ToolTrace.UnitTests.Api;
 
 /// <summary>
-/// The real API platform (AddApiPlatform, the error middleware, the /api group) on an in-memory TestServer,
-/// without a database. It runs as Development on purpose: that is where the developer exception page is on
-/// and where a leaked stack trace would appear first.
+/// The real API platform and the real pipeline (<see cref="ApiPipeline.UseApiPipeline"/>, exactly what Program.cs
+/// calls) on an in-memory TestServer, without a database: the readiness check is a switchable stub instead.
+/// A few extra endpoints under <c>/test</c> throw on purpose.
 /// </summary>
-public sealed class PipelineTestApp : IAsyncLifetime
+public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 {
     public const string SecretMessage = "Connection to db-prod-01 failed with password hunter2";
+
+    public const string StubReadyCheckName = "stub-ready";
 
     private WebApplication? _app;
 
     public HttpClient Client { get; private set; } = null!;
 
+    /// <summary>The only ready check. Tests that make it unhealthy must restore it.</summary>
+    public StubHealthCheck ReadyCheck { get; } = new();
+
     public async Task InitializeAsync()
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
-            new WebApplicationOptions { EnvironmentName = Environments.Development });
+            new WebApplicationOptions { EnvironmentName = environmentName });
         builder.WebHost.UseTestServer();
         builder.Services.AddApiPlatform();
+        builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
         builder.Services.AddScoped<IValidator<TestBody>, TestBodyValidator>();
 
         _app = builder.Build();
-
-        // Same middleware order as Program.cs.
-        _app.UseExceptionHandler();
-        _app.UseStatusCodePages();
-        _app.UseRouting();
-        _app.MapApiEndpoints();
+        _app.UseApiPipeline();
 
         RouteGroupBuilder test = _app.MapGroup("/test").WithRequestValidation();
         test.MapGet("/boom", string () => throw new InvalidOperationException(SecretMessage));
@@ -70,4 +73,20 @@ public sealed class PipelineTestApp : IAsyncLifetime
             RuleFor(body => body.Quantity).GreaterThan(0);
         }
     }
+
+    public sealed class StubHealthCheck : IHealthCheck
+    {
+        public bool IsHealthy { get; set; } = true;
+
+        public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsHealthy
+                ? HealthCheckResult.Healthy()
+                : HealthCheckResult.Unhealthy(SecretMessage, new InvalidOperationException(SecretMessage)));
+    }
 }
+
+/// <summary>Development: the developer exception page is on here, so a leaked stack trace would show up first.</summary>
+public sealed class DevelopmentPipelineApp() : PipelineTestApp(Environments.Development);
+
+/// <summary>Production: binding failures are bodyless 400s that the status-code-pages middleware turns into problems.</summary>
+public sealed class ProductionPipelineApp() : PipelineTestApp(Environments.Production);
