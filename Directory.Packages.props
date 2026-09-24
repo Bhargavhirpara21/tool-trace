@@ -34,6 +34,8 @@
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <!-- In-memory server for database-free tests of the HTTP pipeline (validation, ProblemDetails). -->
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.12" />
+    <!-- MIT. Database-free handler tests: the assign/release conflict branches with a simulated SQL Server error. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.12" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
