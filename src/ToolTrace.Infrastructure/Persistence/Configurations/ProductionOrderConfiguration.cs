@@ -6,6 +6,9 @@ namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
 internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<ProductionOrder>
 {
+    /// <summary>Name of the shadow <c>rowversion</c> concurrency token.</summary>
+    public const string RowVersionProperty = "RowVersion";
+
     public void Configure(EntityTypeBuilder<ProductionOrder> builder)
     {
         builder.ToTable("ProductionOrders");
@@ -17,6 +20,15 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
 
         builder.Property(o => o.Priority).HasConversion<string>().HasMaxLength(20);
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
+
+        // Persisted on the order, not only in the audit log, so "why was it cancelled/rejected?" is a plain query.
+        builder.Property(o => o.RejectionNote).HasMaxLength(1000);
+        builder.Property(o => o.CancellationReason).HasMaxLength(1000);
+
+        // Optimistic concurrency: two racing transitions (say start and cancel) both read the same state; the
+        // rowversion makes the second UPDATE match no row, so it fails with 409 instead of silently overwriting.
+        // A shadow property keeps this persistence concern out of the domain type.
+        builder.Property<byte[]>(RowVersionProperty).IsRowVersion().IsRequired();
 
         // DateOnly maps to SQL `date`: a due date is a calendar day, not an instant in time.
         builder.Property(o => o.DueDate).HasColumnType("date");
