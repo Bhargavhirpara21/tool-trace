@@ -33,8 +33,9 @@ public sealed class IdentitySeeder(
         // EnableRetryOnFailure is on, so the explicit transaction runs inside the execution strategy, which replays
         // the whole block after a transient failure. UserManager saves through this same DbContext, so its writes
         // join the transaction.
+        // The Serializable level would outlive the transaction on the pooled connection; reset it afterwards.
         IExecutionStrategy strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async ct =>
+        await db.Database.RunThenResetIsolationAsync(() => strategy.ExecuteAsync(async ct =>
         {
             db.ChangeTracker.Clear();
             await using IDbContextTransaction transaction =
@@ -46,7 +47,7 @@ public sealed class IdentitySeeder(
             }
 
             await transaction.CommitAsync(ct);
-        }, cancellationToken);
+        }, cancellationToken), cancellationToken);
 
         db.ChangeTracker.Clear();
     }

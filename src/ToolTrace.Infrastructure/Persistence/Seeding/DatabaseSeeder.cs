@@ -26,8 +26,9 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
 
         // EnableRetryOnFailure is on, so a user-initiated transaction must run inside the execution strategy,
         // which replays the whole block (emptiness check included) after a transient failure.
+        // The Serializable level would outlive the transaction on the pooled connection; reset it afterwards.
         IExecutionStrategy strategy = db.Database.CreateExecutionStrategy();
-        bool seeded = await strategy.ExecuteAsync(async ct =>
+        bool seeded = await db.Database.RunThenResetIsolationAsync(() => strategy.ExecuteAsync(async ct =>
         {
             db.ChangeTracker.Clear();
 
@@ -53,7 +54,7 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
 
             await transaction.CommitAsync(ct);
             return true;
-        }, cancellationToken);
+        }, cancellationToken), cancellationToken);
 
         db.ChangeTracker.Clear();
         if (seeded)

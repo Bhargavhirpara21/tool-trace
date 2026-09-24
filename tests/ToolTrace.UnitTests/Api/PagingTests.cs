@@ -33,6 +33,22 @@ public class PagingTests
     }
 
     [Theory]
+    [InlineData(null, "3,2,1")]
+    [InlineData("-size", "3,2,1")]
+    [InlineData("size", "1,2,3")]
+    public void A_time_series_map_sorts_newest_first_with_a_tie_breaker_in_the_same_direction(string? sort, string expected)
+    {
+        // Rows 1 and 2 share a Size (a timestamp tie): Id decides, and in the same direction as the column.
+        SortMap<Row> newestFirst = new SortMap<Row>("size", row => row.Id, defaultDescending: true, tieBreakerFollowsDirection: true)
+            .Add("size", row => row.Size);
+        Row[] rows = [new(1, "a", 5), new(2, "b", 5), new(3, "c", 9)];
+
+        IEnumerable<int> ids = newestFirst.Apply(rows.AsQueryable(), sort).Select(row => row.Id);
+
+        Assert.Equal(expected, string.Join(',', ids));
+    }
+
+    [Theory]
     [InlineData("; DROP TABLE Tools--")]
     [InlineData("Id")]
     [InlineData("name desc")]
