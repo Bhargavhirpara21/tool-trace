@@ -22,6 +22,9 @@ public static class ApiPlatform
             context.ProblemDetails.Extensions.TryAdd(
                 "traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier);
         });
+
+        // After AddProblemDetails, so it comes after the default writer and only takes what that one declines.
+        services.AddSingleton<IProblemDetailsWriter, FallbackProblemDetailsWriter>();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
         services.AddValidatorsFromAssembly(typeof(ApiPlatform).Assembly);
