@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -23,7 +24,8 @@ namespace ToolTrace.UnitTests.Api;
 /// The real API platform and the real pipeline (<see cref="ApiPipeline.UseApiPipeline"/>, exactly what Program.cs
 /// calls) on an in-memory TestServer, without a database: the readiness check is a switchable stub instead, and the
 /// infrastructure is registered without a connection string (no test here reaches the database). Authentication is
-/// real, with <see cref="Jwt"/> as its settings. Extra endpoints under <c>/test</c> throw on purpose or are role-guarded.
+/// real, with <see cref="Jwt"/> as its settings. Extra endpoints under <c>/test</c> throw on purpose, are role-guarded, or
+/// echo the acting user id (<c>/test/actor</c>).
 /// </summary>
 public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 {
@@ -80,6 +82,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);
         test.MapGet("/supervisor", () => "supervisor+").RequireAuthorization(AuthPolicies.Supervisor);
         test.MapGet("/admin", () => "admin").RequireAuthorization(AuthPolicies.Admin);
+        test.MapGet("/actor", (ClaimsPrincipal user) => user.GetUserId()).RequireAuthorization(AuthPolicies.Operator);
 
         await _app.StartAsync();
         Client = _app.GetTestClient();

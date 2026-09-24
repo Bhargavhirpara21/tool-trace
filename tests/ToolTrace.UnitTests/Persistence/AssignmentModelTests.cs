@@ -50,7 +50,7 @@ public class AssignmentModelTests
         Assert.Equal(local.ToUniversalTime(), written);
     }
 
-    private static IModel Model()
+    internal static IModel Model()
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
