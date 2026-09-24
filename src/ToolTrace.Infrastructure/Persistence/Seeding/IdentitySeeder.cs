@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using ToolTrace.Infrastructure.Identity;
 
@@ -11,15 +13,61 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// A persona row may already exist as a password-less placeholder (inserted by the UserForeignKeys migration on a
 /// database seeded before WP1.3); it is completed here. A persona that already has a password is left alone.
 /// </summary>
+/// <remarks>
+/// Race-safe: the API's startup seed and the one-shot seed command may run at the same time against the same
+/// database. The check-then-act steps below therefore run inside one transaction that first takes an exclusive,
+/// transaction-owned application lock; a concurrent seeder waits for the lock and then finds the personas complete.
+/// </remarks>
 public sealed class IdentitySeeder(
+    ToolTraceDbContext db,
     UserManager<ApplicationUser> userManager,
     ILogger<IdentitySeeder> logger)
 {
-    public async Task SeedAsync()
+    private const string LockResource = "ToolTrace.IdentitySeed";
+    private const int LockTimeoutMilliseconds = 60_000;
+
+    public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        foreach (DemoUser demo in DemoUsers.All)
+        // EnableRetryOnFailure is on, so the explicit transaction runs inside the execution strategy, which replays
+        // the whole block (lock included) after a transient failure. UserManager saves through this same DbContext,
+        // so its writes join the transaction.
+        IExecutionStrategy strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async ct =>
         {
-            await EnsureDemoUserAsync(demo);
+            db.ChangeTracker.Clear();
+            await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+            await AcquireSeedLockAsync(ct);
+
+            foreach (DemoUser demo in DemoUsers.All)
+            {
+                await EnsureDemoUserAsync(demo);
+            }
+
+            await transaction.CommitAsync(ct);
+        }, cancellationToken);
+
+        db.ChangeTracker.Clear();
+    }
+
+    // sp_getapplock returns 0 (granted at once) or 1 (granted after waiting); a negative value means timeout,
+    // cancellation, deadlock victim or error. The lock is released when the transaction ends.
+    private async Task AcquireSeedLockAsync(CancellationToken ct)
+    {
+        // Materialized with ToListAsync: a LINQ operator such as Single would make EF compose (wrap) this batch.
+        List<int> result = await db.Database
+            .SqlQuery<int>($"""
+                DECLARE @status int;
+                EXEC @status = sp_getapplock @Resource = {LockResource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = {LockTimeoutMilliseconds};
+                SELECT @status AS [Value];
+                """)
+            .ToListAsync(ct);
+        int status = result.Single();
+
+        if (status < 0)
+        {
+            throw new InvalidOperationException(
+                $"Identity seeding could not acquire the '{LockResource}' application lock (sp_getapplock returned {status}).");
         }
     }
 
