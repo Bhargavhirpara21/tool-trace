@@ -9,11 +9,11 @@ public class OrderGuardTests
 {
     private static DomainRuleViolationException Refused(ProductionOrder order, OrderTrigger trigger, TransitionContext context)
     {
-        OrderStatus before = order.Status;
+        (OrderStatus before, DateTime? changedBefore) = (order.Status, order.StatusChangedAtUtc);
         DomainRuleViolationException violation = Assert.Throws<DomainRuleViolationException>(
             () => order.Transition(trigger, OrderFactory.Admin, context, new FixedClock()));
         Assert.Equal(before, order.Status);
-        Assert.Null(order.StatusChangedAtUtc);
+        Assert.Equal(changedBefore, order.StatusChangedAtUtc);
         return violation;
     }
 

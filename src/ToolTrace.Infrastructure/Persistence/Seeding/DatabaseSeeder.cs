@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
+using ToolTrace.Domain.Machines;
 
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
 
@@ -85,10 +86,13 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
             .Where(o => o.OrderNumber.StartsWith(PerfDataset.OrderNumberPrefix))
             .Select(o => o.OrderNumber)
             .ToListAsync(cancellationToken);
-        List<int> machineIds = await db.Machines.AsNoTracking()
+        var machines = await db.Machines.AsNoTracking()
             .OrderBy(m => m.Id)
-            .Select(m => m.Id)
+            .Select(m => new { m.Id, m.Status })
             .ToListAsync(cancellationToken);
+        List<int> machineIds = [.. machines.Select(m => m.Id)];
+        List<int> readyMachineIds =
+            [.. machines.Where(m => m.Status is MachineStatus.Running or MachineStatus.Idle).Select(m => m.Id)];
 
         HashSet<string> toolNumbers = [.. existingTools];
         HashSet<string> orderNumbers = [.. existingOrders];
@@ -110,7 +114,7 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
 
             foreach (int[] batch in missingOrders.Chunk(PerfBatchSize))
             {
-                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, machineIds)));
+                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, machineIds, readyMachineIds)));
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear();
             }
