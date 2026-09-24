@@ -12,13 +12,14 @@ public static class ApiDocumentation
 
     public static IServiceCollection AddApiDocumentation(this IServiceCollection services)
     {
-        services.AddOpenApi(DocumentName, options => options.AddDocumentTransformer((document, _, _) =>
+        services.AddOpenApi(DocumentName, options => options.AddBearerSecurity().AddDocumentTransformer((document, _, _) =>
         {
             document.Info.Title = "ToolTrace API";
             document.Info.Version = DocumentName;
             document.Info.Description =
                 "Manufacturing tool and production-order tracking. Every error response is RFC 9457 ProblemDetails " +
-                "(application/problem+json) carrying a traceId for log correlation.";
+                "(application/problem+json) carrying a traceId for log correlation. Sign in with POST /api/auth/login, then " +
+                "use Authorize with the returned accessToken.";
             return Task.CompletedTask;
         }));
 
