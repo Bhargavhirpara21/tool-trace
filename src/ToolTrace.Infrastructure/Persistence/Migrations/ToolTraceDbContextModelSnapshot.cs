@@ -476,7 +476,10 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status");
 
-                    b.ToTable("ProductionOrders", (string)null);
+                    b.ToTable("ProductionOrders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionOrders_CancellationReason", "([Status] = 'Cancelled' AND [CancellationReason] IS NOT NULL) OR ([Status] <> 'Cancelled' AND [CancellationReason] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ToolTrace.Domain.Tools.Tool", b =>
