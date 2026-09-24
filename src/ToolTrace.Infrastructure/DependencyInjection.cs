@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ToolTrace.Infrastructure.Identity;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.Infrastructure.Persistence.Seeding;
 
@@ -32,6 +34,24 @@ public static class DependencyInjection
                 // Azure SQL serverless auto-pauses; the first query after a pause fails transiently while it resumes.
                 sql.EnableRetryOnFailure();
             }));
+
+        // FR-1.1 / FR-1.4: Identity on the same DbContext. AddIdentityCore (not AddIdentity) because the API
+        // authenticates with JWT bearer tokens, not Identity's cookies. The API adds the sign-in manager next to its
+        // authentication schemes (it needs them), for the password check with lockout accounting.
+        services.AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                // Identity's defaults plus a length of 8: upper, lower, digit and symbol ('Demo123!' qualifies).
+                options.Password.RequiredLength = 8;
+
+                // FR-1.4: five wrong passwords lock the account for five minutes, new accounts included.
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+                options.Lockout.AllowedForNewUsers = true;
+            })
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<ToolTraceDbContext>();
 
         return services;
     }
