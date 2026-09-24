@@ -1,6 +1,7 @@
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Validation;
 using ToolTrace.Api.Features.Auth;
+using ToolTrace.Api.Features.Machines;
 using ToolTrace.Api.Features.Tools;
 using ToolTrace.Api.Features.Ping;
 
@@ -25,6 +26,7 @@ public static class ApiEndpoints
         api.MapAuthEndpoints();
         api.MapPingEndpoints();
         api.MapToolEndpoints();
+        api.MapMachineEndpoints();
 
         return app;
     }

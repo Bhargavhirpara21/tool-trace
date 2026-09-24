@@ -89,6 +89,7 @@ public static class CreateToolEndpoint
         CancellationToken cancellationToken)
     {
         ToolResponse tool = await handler.HandleAsync(request, cancellationToken);
+
         // By route name, so the Location header follows the /api prefix when WP3.1 versions it.
         return TypedResults.CreatedAtRoute(tool, GetToolByIdEndpoint.RouteName, new { id = tool.Id });
     }
