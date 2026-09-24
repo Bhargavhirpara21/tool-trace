@@ -22,4 +22,14 @@ public static class CurrentUser
             ? throw new InvalidOperationException("The authenticated principal carries no 'sub' claim.")
             : userId;
     }
+
+    /// <summary>
+    /// The acting user's roles: the <c>role</c> claims of the access token (<see cref="Domain.Users.RoleNames"/>).
+    /// Domain rules that depend on the role, such as the order state machine, receive these.
+    /// </summary>
+    public static IReadOnlyCollection<string> GetRoles(this ClaimsPrincipal user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return [.. user.FindAll(AuthenticationSetup.RoleClaimType).Select(claim => claim.Value).Distinct(StringComparer.Ordinal)];
+    }
 }

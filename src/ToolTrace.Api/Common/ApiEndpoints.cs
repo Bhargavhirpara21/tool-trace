@@ -4,6 +4,7 @@ using ToolTrace.Api.Features.Assignments;
 using ToolTrace.Api.Features.Auth;
 using ToolTrace.Api.Features.Inspections;
 using ToolTrace.Api.Features.Machines;
+using ToolTrace.Api.Features.Orders;
 using ToolTrace.Api.Features.Tools;
 
 namespace ToolTrace.Api.Common;
@@ -29,6 +30,7 @@ public static class ApiEndpoints
         api.MapMachineEndpoints();
         api.MapAssignmentEndpoints();
         api.MapInspectionEndpoints();
+        api.MapOrderEndpoints();
 
         return app;
     }
