@@ -108,6 +108,49 @@ public class DemoDatasetTests
     }
 
     [Fact]
+    public void No_seeded_timestamp_lies_after_the_anchor()
+    {
+        Assert.All(_data.Inspections, i => Assert.True(i.MeasuredAtUtc <= DemoDataset.AnchorUtc,
+            $"{i.Tool!.ToolNumber} measured at {i.MeasuredAtUtc:O}, after the anchor"));
+        Assert.All(_data.Assignments, a => Assert.True((a.ReleasedAtUtc ?? a.AssignedAtUtc) <= DemoDataset.AnchorUtc,
+            $"{a.Tool!.ToolNumber} assignment ends after the anchor"));
+    }
+
+    [Fact]
+    public void Assigned_tools_are_only_measured_while_mounted()
+    {
+        foreach (InspectionRecord inspection in _data.Inspections)
+        {
+            List<ToolAssignment> assignments = [.. _data.Assignments.Where(a => a.Tool == inspection.Tool)];
+            if (assignments.Count == 0)
+            {
+                continue;
+            }
+
+            Assert.True(
+                assignments.Any(a => a.AssignedAtUtc <= inspection.MeasuredAtUtc
+                    && inspection.MeasuredAtUtc <= (a.ReleasedAtUtc ?? DemoDataset.AnchorUtc)),
+                $"{inspection.Tool!.ToolNumber} measured at {inspection.MeasuredAtUtc:O} while not mounted");
+        }
+    }
+
+    [Fact]
+    public void Worn_tools_fail_their_last_inspection_no_later_than_their_last_release()
+    {
+        foreach (Tool tool in _data.Tools.Where(t => t.Status == ToolStatus.Worn))
+        {
+            InspectionRecord failing = _data.Inspections.Where(i => i.Tool == tool && !i.Passed).MaxBy(i => i.MeasuredAtUtc)!;
+            List<ToolAssignment> assignments = [.. _data.Assignments.Where(a => a.Tool == tool)];
+
+            Assert.NotEmpty(assignments);
+            Assert.All(assignments, a => Assert.NotNull(a.ReleasedAtUtc));
+            Assert.True(failing.MeasuredAtUtc <= assignments.Max(a => a.ReleasedAtUtc!.Value),
+                $"{tool.ToolNumber} failed its inspection after it had been released");
+            Assert.Equal(failing, _data.Inspections.Where(i => i.Tool == tool).MaxBy(i => i.MeasuredAtUtc));
+        }
+    }
+
+    [Fact]
     public void User_references_use_the_well_known_demo_user_ids()
     {
         string[] known = [WellKnownUserIds.Admin, WellKnownUserIds.Supervisor, WellKnownUserIds.Operator];

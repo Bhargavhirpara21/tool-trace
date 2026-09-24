@@ -5,7 +5,13 @@ using ToolTrace.Infrastructure.Persistence.Seeding;
 
 // `seed [--perf]` turns this executable into the one-shot seeder (WP1.1). The command is stripped before the
 // host parses its arguments, so everything after it (e.g. --environment Demo) still configures the host.
-bool isSeedCommand = SeedCommandLine.TryParse(args, out SeedDataset seedDataset, out string[] hostArgs);
+// Invalid seed arguments fail loudly (exit 2) instead of seeding the wrong dataset and reporting success.
+bool isSeedCommand = SeedCommandLine.TryParse(args, out SeedDataset seedDataset, out string[] hostArgs, out string? seedError);
+if (seedError is not null)
+{
+    await Console.Error.WriteLineAsync($"{seedError}\n{SeedCommandLine.Usage}");
+    return 2;
+}
 
 // 1. Builder: configuration sources (appsettings, user-secrets, environment variables) and the DI container.
 WebApplicationBuilder builder = WebApplication.CreateBuilder(hostArgs);
