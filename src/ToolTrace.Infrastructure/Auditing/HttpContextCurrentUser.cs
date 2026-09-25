@@ -8,7 +8,7 @@ namespace ToolTrace.Infrastructure.Auditing;
 /// <see cref="ICurrentUser"/> over the ambient HTTP request. <see cref="IHttpContextAccessor"/> is a singleton over an
 /// async-local, so this is safe in any lifetime. An authenticated request yields its token's <c>sub</c> claim (the API
 /// keeps JWT claim names: <c>MapInboundClaims = false</c>); no request, or an anonymous one, yields
-/// <see cref="WellKnownUserIds.System"/>.
+/// <see cref="WellKnownUserIds.System"/>; an authenticated principal without <c>sub</c> is refused.
 /// </summary>
 public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
@@ -20,11 +20,17 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
         get
         {
             ClaimsPrincipal? user = accessor.HttpContext?.User;
-            string? subject = user?.Identity?.IsAuthenticated == true
-                ? user.FindFirstValue(SubjectClaimType)
-                : null;
+            if (user?.Identity?.IsAuthenticated != true)
+            {
+                return WellKnownUserIds.System;
+            }
 
-            return string.IsNullOrWhiteSpace(subject) ? WellKnownUserIds.System : subject;
+            // An authenticated caller without a subject is a wiring bug. Failing the save beats writing an audit row
+            // that names the wrong actor.
+            string? subject = user.FindFirstValue(SubjectClaimType);
+            return string.IsNullOrWhiteSpace(subject)
+                ? throw new InvalidOperationException("The authenticated principal carries no 'sub' claim to attribute the change to.")
+                : subject;
         }
     }
 }
