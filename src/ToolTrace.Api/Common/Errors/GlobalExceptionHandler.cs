@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Domain.Common;
@@ -16,6 +18,16 @@ public sealed partial class GlobalExceptionHandler(IProblemDetailsService proble
 {
     /// <summary>The <c>rule</c> of the 409 answered when an optimistic concurrency check fails.</summary>
     public const string ConcurrencyConflictRule = "Concurrency.Conflict";
+
+    /// <summary>The <c>detail</c> of the 400 answered when a JSON body is missing or cannot be read.</summary>
+    public const string InvalidBodyDetail = "The request body is missing or is not valid JSON.";
+
+    /// <summary>The <c>detail</c> of the 400 answered when a route or query-string value cannot be read.</summary>
+    public const string InvalidParameterDetail =
+        "A route or query-string value is missing or has the wrong format; see the operation's parameters.";
+
+    /// <summary>The <c>detail</c> of the 415 answered when a body arrives with a content type other than JSON.</summary>
+    public const string UnsupportedBodyDetail = "The request body must be JSON, sent with Content-Type: application/json.";
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
@@ -40,12 +52,13 @@ public sealed partial class GlobalExceptionHandler(IProblemDetailsService proble
                 Extensions = { ["rule"] = ConcurrencyConflictRule },
             },
 
-            // Request-binding failures (unparsable route value, malformed JSON body). Their messages describe
-            // the request, not the server, so they are safe to return.
+            // Request-binding failures: a missing or malformed JSON body, an unreadable query or route value, a body
+            // that is not JSON. Every environment throws them (ApiPlatform sets ThrowOnBadRequest), so the answer is
+            // the same everywhere. The framework's messages name C# parameters and types, so they stay in the log.
             BadHttpRequestException badRequest => new ProblemDetails
             {
                 Status = badRequest.StatusCode,
-                Detail = badRequest.Message,
+                Detail = BadRequestDetail(badRequest, httpContext),
             },
 
             _ => new ProblemDetails
@@ -79,6 +92,26 @@ public sealed partial class GlobalExceptionHandler(IProblemDetailsService proble
         }
 
         return true;
+    }
+
+    private static string BadRequestDetail(BadHttpRequestException exception, HttpContext httpContext)
+    {
+        if (exception.StatusCode == StatusCodes.Status415UnsupportedMediaType)
+        {
+            return UnsupportedBodyDetail;
+        }
+
+        if (exception.InnerException is JsonException { Path: { Length: > 1 } path })
+        {
+            return $"{InvalidBodyDetail} The problem is at {path}.";
+        }
+
+        // Only an endpoint that reads a JSON body declares what it accepts; every other failure is a route or query value.
+        // The exception-handler middleware clears the request's endpoint before handlers run; its feature keeps it.
+        Endpoint? endpoint = httpContext.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? httpContext.GetEndpoint();
+        bool readsBody = exception.InnerException is JsonException ||
+            endpoint?.Metadata.GetMetadata<IAcceptsMetadata>() is not null;
+        return readsBody ? InvalidBodyDetail : InvalidParameterDetail;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception while processing {Method} {Path}")]

@@ -95,6 +95,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/save-failure", string () => throw new DbUpdateException(SecretMessage));
         test.MapPost("/body", (TestBody body) => TypedResults.Ok(body));
         test.MapGet("/query/{n:int}", ([AsParameters] TestQuery query) => TypedResults.Ok(query));
+        test.MapGet("/number", (int n) => TypedResults.Ok(n));
         test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);
         test.MapGet("/supervisor", () => "supervisor+").RequireAuthorization(AuthPolicies.Supervisor);
         test.MapGet("/admin", () => "admin").RequireAuthorization(AuthPolicies.Admin);
