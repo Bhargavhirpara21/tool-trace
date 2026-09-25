@@ -31,5 +31,8 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         // FR-9.2 filters: "history of this entity" and "what happened in this date range".
         builder.HasIndex(a => new { a.EntityType, a.EntityId, a.TimestampUtc }, "IX_AuditEntries_Entity");
         builder.HasIndex(a => a.TimestampUtc);
+
+        // "Did the save with this id commit?" is asked after a transient failure during commit, before a retry.
+        builder.HasIndex(a => a.OperationId);
     }
 }

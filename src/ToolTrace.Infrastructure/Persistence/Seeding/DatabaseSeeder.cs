@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
+using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Machines;
 
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
@@ -10,7 +11,8 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// Writes the seed datasets. Called by the API's startup path (Development/Demo, after migrations) and by the
 /// <c>seed</c> command-line entry point. Both operations are idempotent: re-running them never duplicates a row.
 /// </summary>
-public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identitySeeder, ILogger<DatabaseSeeder> logger)
+public sealed class DatabaseSeeder(
+    ToolTraceDbContext db, IdentitySeeder identitySeeder, IClock clock, ILogger<DatabaseSeeder> logger)
 {
     private const int PerfBatchSize = 250;
 
@@ -43,7 +45,8 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
                 return false;
             }
 
-            DemoDataset data = DemoDataset.Create();
+            // Anchored on today (UTC), so a fresh demo database looks current whatever day it is seeded.
+            DemoDataset data = DemoDataset.Create(clock.UtcNow);
 
             // One row per statement, in list order: IDENTITY values on a fresh database are then deterministic
             // (M-01 = 1, EM-0001 = 1, PO-2026-0001 = 1, …). A batched multi-row insert does not guarantee that.
@@ -93,7 +96,9 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
         List<int> machineIds = [.. machines.Select(m => m.Id)];
         List<int> readyMachineIds =
             [.. machines.Where(m => m.Status is MachineStatus.Running or MachineStatus.Idle).Select(m => m.Id)];
+        List<int> runningMachineIds = [.. machines.Where(m => m.Status == MachineStatus.Running).Select(m => m.Id)];
 
+        DateTime anchorUtc = DemoDataset.AnchorFor(clock.UtcNow);
         HashSet<string> toolNumbers = [.. existingTools];
         HashSet<string> orderNumbers = [.. existingOrders];
         int[] missingTools = [.. Enumerable.Range(1, PerfDataset.ToolCount).Where(n => !toolNumbers.Contains(PerfDataset.ToolNumber(n)))];
@@ -107,14 +112,14 @@ public sealed class DatabaseSeeder(ToolTraceDbContext db, IdentitySeeder identit
         {
             foreach (int[] batch in missingTools.Chunk(PerfBatchSize))
             {
-                db.Tools.AddRange(batch.Select(PerfDataset.CreateTool));
+                db.Tools.AddRange(batch.Select(n => PerfDataset.CreateTool(n, anchorUtc)));
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear();
             }
 
             foreach (int[] batch in missingOrders.Chunk(PerfBatchSize))
             {
-                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, machineIds, readyMachineIds)));
+                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, anchorUtc, machineIds, readyMachineIds, runningMachineIds)));
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear();
             }

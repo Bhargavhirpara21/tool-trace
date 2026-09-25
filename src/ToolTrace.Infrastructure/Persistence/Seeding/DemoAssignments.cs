@@ -11,9 +11,10 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// </summary>
 internal static class DemoAssignments
 {
-    public static List<ToolAssignment> Create(IReadOnlyDictionary<string, Tool> tools, IReadOnlyDictionary<string, Machine> machines)
+    public static List<ToolAssignment> Create(
+        IReadOnlyDictionary<string, Tool> tools, IReadOnlyDictionary<string, Machine> machines, DateTime anchorUtc)
     {
-        DateTime t0 = DemoDataset.AnchorUtc;
+        DateTime t0 = anchorUtc;
 
         ToolAssignment Closed(string tool, string machine, int fromDaysAgo, int toDaysAgo, string by) =>
             new()
@@ -39,13 +40,23 @@ internal static class DemoAssignments
 
         return
         [
-            // History first (older rows get lower ids on a fresh database).
+            // History first (older rows get lower ids on a fresh database). Every tool with wear has been mounted at
+            // least once, because wear only grows on a machine: the retired tools long ago, the stored ones recently.
+            Closed("EM-0006", "M-03", fromDaysAgo: 88, toDaysAgo: 66, Supervisor),
+            Closed("DR-0006", "M-07", fromDaysAgo: 84, toDaysAgo: 62, Operator),
+            Closed("RM-0004", "M-02", fromDaysAgo: 75, toDaysAgo: 52, Operator),
             Closed("EM-0001", "M-02", fromDaysAgo: 60, toDaysAgo: 41, Supervisor),
             Closed("EM-0003", "M-03", fromDaysAgo: 55, toDaysAgo: 30, Operator),
             Closed("TP-0004", "M-02", fromDaysAgo: 50, toDaysAgo: 12, Operator),
             Closed("EM-0005", "M-01", fromDaysAgo: 45, toDaysAgo: 9, Supervisor),
             Closed("DR-0004", "M-07", fromDaysAgo: 40, toDaysAgo: 6, Operator),
             Closed("IN-0005", "M-05", fromDaysAgo: 35, toDaysAgo: 4, Operator),
+            Closed("DR-0005", "M-07", fromDaysAgo: 32, toDaysAgo: 25, Operator),
+            Closed("IN-0004", "M-03", fromDaysAgo: 28, toDaysAgo: 20, Operator),
+            Closed("RM-0002", "M-01", fromDaysAgo: 26, toDaysAgo: 19, Supervisor),
+            Closed("RM-0006", "M-02", fromDaysAgo: 22, toDaysAgo: 16, Operator),
+            Closed("TP-0002", "M-01", fromDaysAgo: 20, toDaysAgo: 15, Operator),
+            Closed("TP-0006", "M-03", fromDaysAgo: 18, toDaysAgo: 11, Operator),
 
             // Currently mounted: one per InUse tool.
             Open("EM-0001", "M-01", daysAgo: 40, Supervisor),

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using ToolTrace.Domain.Auditing;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Infrastructure.Auditing;
 
@@ -22,6 +23,8 @@ namespace ToolTrace.Infrastructure.Auditing;
 /// separate writer context on the same connection and transaction rather than a nested save of this context, so EF's
 /// retry-safe <c>SaveChanges(acceptAllChangesOnSuccess: false)</c> works too: pending domain entries are never written
 /// twice.
+/// Every row of one save carries the same operation id, which lets the context learn after a failed commit whether
+/// the save committed after all (see <see cref="ToolTraceDbContext"/>).
 /// Stateless apart from the drafts, which are keyed by context, so one instance serves every context.
 /// </summary>
 public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IClock clock) : SaveChangesInterceptor
@@ -111,8 +114,10 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IClock
                 + "ToolTraceDbContext opens one when the caller has not.");
         }
 
-        // Actor and time belong to the moment of the change, not to the moment the row is written.
-        _pending.AddOrUpdate(context, new PendingAudit(drafts, currentUser.UserId, clock.UtcNow));
+        // Actor and time belong to the moment of the change, not to the moment the row is written. The operation id is
+        // the one the context verifies its commit with; a save inside a caller's own transaction gets a fresh one.
+        Guid operationId = (context as ToolTraceDbContext)?.SaveOperationId ?? Guid.NewGuid();
+        _pending.AddOrUpdate(context, new PendingAudit(drafts, currentUser.UserId, clock.UtcNow, operationId));
     }
 
     /// <summary>Completes the drafts of the save that just ran; null when there is nothing to audit.</summary>
@@ -125,6 +130,11 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IClock
 
         _pending.Remove(context);
         AuditEntry[] rows = [.. pending.Drafts.Select(draft => draft.Complete(pending.UserId, pending.TimestampUtc))];
+        foreach (AuditEntry row in rows)
+        {
+            row.OperationId = pending.OperationId;
+        }
+
         return (context, rows);
     }
 
@@ -136,5 +146,5 @@ public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IClock
         }
     }
 
-    private sealed record PendingAudit(IReadOnlyList<AuditDraft> Drafts, string UserId, DateTime TimestampUtc);
+    private sealed record PendingAudit(IReadOnlyList<AuditDraft> Drafts, string UserId, DateTime TimestampUtc, Guid OperationId);
 }
