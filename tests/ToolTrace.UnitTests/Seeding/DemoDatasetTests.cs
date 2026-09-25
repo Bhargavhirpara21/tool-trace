@@ -1,5 +1,6 @@
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Inspections;
+using ToolTrace.Domain.Machines;
 using ToolTrace.Domain.Orders;
 using ToolTrace.Domain.Tools;
 using ToolTrace.Domain.Users;
@@ -131,6 +132,47 @@ public class DemoDatasetTests
                 assignments.Any(a => a.AssignedAtUtc <= inspection.MeasuredAtUtc
                     && inspection.MeasuredAtUtc <= (a.ReleasedAtUtc ?? _data.AnchorUtc)),
                 $"{inspection.Tool!.ToolNumber} measured at {inspection.MeasuredAtUtc:O} while not mounted");
+        }
+    }
+
+    [Fact]
+    public void Wear_grows_only_while_a_tool_is_mounted()
+    {
+        // A worn tool got its wear somewhere: on a machine, so it has an assignment history.
+        Assert.All(_data.Tools.Where(t => t.CurrentWear > 0), tool =>
+            Assert.True(_data.Assignments.Any(a => a.Tool == tool), $"{tool.ToolNumber} has wear but was never mounted"));
+
+        foreach (IGrouping<Tool, InspectionRecord> perTool in _data.Inspections.GroupBy(i => i.Tool!))
+        {
+            List<InspectionRecord> history = [.. perTool.OrderBy(i => i.MeasuredAtUtc)];
+            for (int k = 1; k < history.Count; k++)
+            {
+                (InspectionRecord before, InspectionRecord after) = (history[k - 1], history[k]);
+                if (after.MeasuredWear == before.MeasuredWear)
+                {
+                    continue;
+                }
+
+                Assert.True(
+                    _data.Assignments.Any(a => a.Tool == perTool.Key
+                        && a.AssignedAtUtc <= before.MeasuredAtUtc
+                        && after.MeasuredAtUtc <= (a.ReleasedAtUtc ?? _data.AnchorUtc)),
+                    $"{perTool.Key.ToolNumber} gained wear between {before.MeasuredAtUtc:O} and {after.MeasuredAtUtc:O} off the machine");
+            }
+        }
+    }
+
+    [Fact]
+    public void Machine_and_order_status_agree()
+    {
+        Assert.All(_data.Orders.Where(o => o.Status == OrderStatus.InProgress), order =>
+            Assert.True(order.Machine!.Status == MachineStatus.Running,
+                $"{order.OrderNumber} is InProgress on {order.Machine.MachineNumber}, which is {order.Machine.Status}"));
+
+        foreach (Machine machine in _data.Machines.Where(m => m.Status == MachineStatus.Maintenance))
+        {
+            Assert.DoesNotContain(_data.Orders, o => o.Machine == machine && o.Status == OrderStatus.InProgress);
+            Assert.DoesNotContain(_data.Assignments, a => a.Machine == machine && a.IsActive);
         }
     }
 

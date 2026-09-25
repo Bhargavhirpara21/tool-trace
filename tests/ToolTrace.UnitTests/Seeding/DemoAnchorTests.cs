@@ -76,7 +76,7 @@ public class DemoAnchorTests
         DateTime anchor = DemoDataset.AnchorFor(DemoSeedTime.Utc);
         int[] machines = [1, 2, 3, 4, 5, 6, 7, 8];
         List<ProductionOrder> orders =
-            [.. Enumerable.Range(1, PerfDataset.OrderCount).Select(n => PerfDataset.CreateOrder(n, anchor, machines, machines))];
+            [.. Enumerable.Range(1, PerfDataset.OrderCount).Select(n => PerfDataset.CreateOrder(n, anchor, machines, machines, machines))];
         List<Tool> tools = [.. Enumerable.Range(1, 200).Select(n => PerfDataset.CreateTool(n, anchor))];
 
         List<ProductionOrder> open = [.. orders.Where(IsOpen)];

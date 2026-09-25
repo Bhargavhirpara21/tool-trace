@@ -85,25 +85,28 @@ public static class PerfDataset
     /// Perf order number <paramref name="n"/> (1-based); statuses cycle through every value. Takes machine ids,
     /// not entities, so batches can clear the change tracker without re-inserting machines. Orders that have been
     /// started (InProgress, QualityCheck, Completed) run on one of <paramref name="readyMachineIds"/> (Running or
-    /// Idle), as the start guard requires. The state is set through <see cref="ProductionOrder.Rehydrate"/>, so every
+    /// Idle), as the start guard requires, and those still InProgress on one of <paramref name="runningMachineIds"/>: a
+    /// machine working an order is Running. The state is set through <see cref="ProductionOrder.Rehydrate"/>, so every
     /// perf order past Draft carries a transition time, every Cancelled one a (synthetic) reason, and reworked ones
     /// a rejection note, exactly like an order driven through the state machine. Due dates run from 20 days before
     /// <paramref name="anchorUtc"/> to 99 days after it, so only a minority of the open orders is overdue.
     /// </summary>
     public static ProductionOrder CreateOrder(
-        int n, DateTime anchorUtc, IReadOnlyList<int> machineIds, IReadOnlyList<int> readyMachineIds)
+        int n, DateTime anchorUtc, IReadOnlyList<int> machineIds, IReadOnlyList<int> readyMachineIds,
+        IReadOnlyList<int> runningMachineIds)
     {
         ArgumentNullException.ThrowIfNull(machineIds);
         ArgumentNullException.ThrowIfNull(readyMachineIds);
+        ArgumentNullException.ThrowIfNull(runningMachineIds);
 
         OrderStatus status = OrderStatuses[n % OrderStatuses.Length];
         bool started = status is OrderStatus.InProgress or OrderStatus.QualityCheck or OrderStatus.Completed;
         bool mayLackMachine = status is OrderStatus.Draft or OrderStatus.Cancelled;
-        IReadOnlyList<int> pool = started ? readyMachineIds : machineIds;
+        IReadOnlyList<int> pool = status == OrderStatus.InProgress ? runningMachineIds : started ? readyMachineIds : machineIds;
         int? machineId = pool.Count == 0 || (mayLackMachine && n / 6 % 2 == 1) ? null : pool[n % pool.Count];
 
-        // Fall back rather than break an invariant: no ready machine means the order cannot have been started,
-        // and no machine at all means it cannot have been released.
+        // Fall back rather than break an invariant: without a ready machine (a Running one, for InProgress) the order
+        // cannot have been started, and without any machine it cannot have been released.
         if (machineId is null && !mayLackMachine)
         {
             (status, started) = (OrderStatus.Draft, false);

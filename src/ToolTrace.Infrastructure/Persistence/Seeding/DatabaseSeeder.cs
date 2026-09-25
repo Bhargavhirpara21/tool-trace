@@ -96,6 +96,7 @@ public sealed class DatabaseSeeder(
         List<int> machineIds = [.. machines.Select(m => m.Id)];
         List<int> readyMachineIds =
             [.. machines.Where(m => m.Status is MachineStatus.Running or MachineStatus.Idle).Select(m => m.Id)];
+        List<int> runningMachineIds = [.. machines.Where(m => m.Status == MachineStatus.Running).Select(m => m.Id)];
 
         DateTime anchorUtc = DemoDataset.AnchorFor(clock.UtcNow);
         HashSet<string> toolNumbers = [.. existingTools];
@@ -118,7 +119,7 @@ public sealed class DatabaseSeeder(
 
             foreach (int[] batch in missingOrders.Chunk(PerfBatchSize))
             {
-                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, anchorUtc, machineIds, readyMachineIds)));
+                db.ProductionOrders.AddRange(batch.Select(n => PerfDataset.CreateOrder(n, anchorUtc, machineIds, readyMachineIds, runningMachineIds)));
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear();
             }
