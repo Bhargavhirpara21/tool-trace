@@ -24,8 +24,14 @@ public static class ApiPlatform
                 "traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier);
         });
 
-        // Enums travel as their names ("Retired", not 3), matching how they are stored and documented.
-        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        // A strict JSON contract, matching the OpenAPI document: a number is a JSON number (the web defaults would also
+        // accept "5", and document every integer as integer-or-string with a pattern), and an enum travels as its name
+        // only ("Retired"; 3 is refused), matching how it is stored and documented.
+        services.ConfigureHttpJsonOptions(options =>
+        {
+            options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
+        });
 
         // After AddProblemDetails, so it comes after the default writer and only takes what that one declines.
         services.AddSingleton<IProblemDetailsWriter, FallbackProblemDetailsWriter>();

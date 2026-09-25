@@ -108,6 +108,18 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
         }
     }
 
+    [Theory]
+    [InlineData("POST", "/api/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":10,"priority":2,"dueDate":"2026-12-01"}""")]
+    [InlineData("PATCH", "/api/orders/1", """{"priority":0}""")]
+    [InlineData("POST", "/api/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":"10","dueDate":"2026-12-01"}""")]
+    public async Task An_enum_as_a_number_or_a_number_as_a_string_is_a_400(string method, string path, string json)
+    {
+        using HttpResponseMessage response = await SendCoreAsync(method, path, RoleNames.Supervisor,
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        (await AssertProblemAsync(response, HttpStatusCode.BadRequest)).Dispose();
+    }
+
     [Fact]
     public async Task A_patch_with_an_invalid_field_is_a_400()
     {
