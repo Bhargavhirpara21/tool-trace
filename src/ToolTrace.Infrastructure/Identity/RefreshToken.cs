@@ -20,6 +20,13 @@ public class RefreshToken
     /// <summary>Every token descending from one login shares this id, so reuse can revoke the whole chain.</summary>
     public Guid FamilyId { get; set; }
 
+    /// <summary>
+    /// When the family began: the sign-in that issued its first token. Copied unchanged into every rotated token, so
+    /// the family's absolute lifetime (<c>Jwt:RefreshTokenFamilyDays</c>) counts from the login, however often the
+    /// tokens are rotated in between.
+    /// </summary>
+    public DateTime FamilyCreatedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime ExpiresAtUtc { get; set; }

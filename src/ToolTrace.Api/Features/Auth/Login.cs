@@ -68,7 +68,7 @@ public sealed class LoginHandler(
             return AuthResult.Unauthorized(InvalidCredentials);
         }
 
-        return AuthResult.Success(await tokens.IssueAsync(user, familyId: null, cancellationToken));
+        return AuthResult.Success(await tokens.IssueAsync(user, rotated: null, cancellationToken));
     }
 }
 

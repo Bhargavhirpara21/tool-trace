@@ -621,6 +621,9 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime>("FamilyCreatedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("FamilyId")
                         .HasColumnType("uniqueidentifier");
 

@@ -49,6 +49,25 @@ public sealed class JwtTokenTests
         Assert.True(_validator.Validate(null, options).Failed);
     }
 
+    [Theory]
+    [InlineData(7, 30, true)]
+    [InlineData(7, 7, true)]
+    [InlineData(7, 365, true)]
+    [InlineData(7, 6, false)]
+    [InlineData(7, 366, false)]
+    public void A_refresh_family_lifetime_must_cover_one_token_lifetime_and_stay_within_a_year(
+        int tokenDays, int familyDays, bool valid)
+    {
+        JwtOptions options = Settings(signingKey: new string('x', 64));
+        options.RefreshTokenDays = tokenDays;
+        options.RefreshTokenFamilyDays = familyDays;
+
+        Assert.Equal(valid, _validator.Validate(null, options).Succeeded);
+    }
+
+    [Fact]
+    public void A_refresh_family_lives_thirty_days_by_default() => Assert.Equal(30, new JwtOptions().RefreshTokenFamilyDays);
+
     [Fact]
     public void The_access_token_carries_sub_email_role_jti_iss_aud_and_a_fifteen_minute_exp()
     {
