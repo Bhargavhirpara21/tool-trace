@@ -53,8 +53,10 @@ public sealed class UpdateOrderValidator : AbstractValidator<UpdateOrderRequest>
 }
 
 /// <summary>
-/// FR-5.1: full edit, but only in Draft. <see cref="ProductionOrder.EnsureEditable"/> refuses any other state with
-/// 409 <c>Order.NotEditable</c>. The order's rowversion makes a concurrent release between the read and the save fail
+/// FR-5.1: full edit, but only in Draft. The rule lives in the domain: <see cref="ProductionOrder.UpdateDetails"/> is
+/// the only way to change the details and refuses any other state with 409 <c>Order.NotEditable</c>; the handler checks
+/// it first too (<see cref="ProductionOrder.EnsureEditable"/>), so a non-Draft order is refused before any lookup.
+/// The order's rowversion makes a concurrent release between the read and the save fail
 /// with 409 <c>Concurrency.Conflict</c> instead of editing a no-longer-Draft order.
 /// </summary>
 public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateOrderCommand, UpdateOrderResult>
@@ -81,14 +83,15 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
             return new UpdateOrderResult(null, NotFound: false, $"Machine {machineId} does not exist.");
         }
 
-        order.OrderNumber = changes.OrderNumber ?? order.OrderNumber;
-        order.PartNumber = changes.PartNumber?.Trim() ?? order.PartNumber;
-        order.Description = changes.Description is null ? order.Description
-            : string.IsNullOrWhiteSpace(changes.Description) ? null : changes.Description.Trim();
-        order.Quantity = changes.Quantity ?? order.Quantity;
-        order.Priority = changes.Priority ?? order.Priority;
-        order.DueDate = changes.DueDate ?? order.DueDate;
-        order.MachineId = changes.MachineId ?? order.MachineId;
+        // An omitted field keeps its value; a blank description clears it (the domain stores blank as none).
+        order.UpdateDetails(
+            changes.OrderNumber ?? order.OrderNumber,
+            changes.PartNumber ?? order.PartNumber,
+            changes.Description ?? order.Description,
+            changes.Quantity ?? order.Quantity,
+            changes.Priority ?? order.Priority,
+            changes.DueDate ?? order.DueDate,
+            changes.MachineId ?? order.MachineId);
 
         try
         {
