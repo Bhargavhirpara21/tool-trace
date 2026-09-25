@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Infrastructure.Persistence;
 
@@ -30,11 +31,11 @@ public static class GetMachineByIdEndpoint
             .WithSummary("Returns one machine (any authenticated role).")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<MachineResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<MachineResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         IHandler<GetMachineByIdRequest, MachineResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new GetMachineByIdRequest(id), cancellationToken) is { } machine
             ? TypedResults.Ok(machine)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Machine", id);
 }

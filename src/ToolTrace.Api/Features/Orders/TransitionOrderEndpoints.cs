@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Orders;
 
@@ -70,11 +71,11 @@ public static class TransitionOrderEndpoints
         }
     }
 
-    private static async Task<Results<Ok<OrderResponse>, NotFound>> FireAsync(
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> FireAsync(
         IHandler<TransitionOrderCommand, OrderResponse?> handler,
         TransitionOrderCommand command,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(command, cancellationToken) is { } order
             ? TypedResults.Ok(order)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Order", command.Id);
 }

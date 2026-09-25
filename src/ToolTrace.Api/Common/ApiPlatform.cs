@@ -29,6 +29,13 @@ public static class ApiPlatform
             {
                 context.ProblemDetails.Detail ??= GlobalExceptionHandler.UnsupportedBodyDetail;
             }
+
+            // Every endpoint's 404 names the missing resource (NotFoundProblem); a 404 without a detail can only be
+            // the status-code-pages answer for a path that no endpoint matches, so say that instead.
+            if (context.ProblemDetails.Status == StatusCodes.Status404NotFound)
+            {
+                context.ProblemDetails.Detail ??= NotFoundProblem.UnmatchedRouteDetail(context.HttpContext.Request);
+            }
         });
 
         // A strict JSON contract, matching the OpenAPI document: a number is a JSON number (the web defaults would also

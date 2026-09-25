@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Api.Common.Paging;
 using ToolTrace.Domain.Inspections;
@@ -56,11 +57,11 @@ public static class ListToolInspectionsEndpoint
                 "not exist.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<PagedResult<InspectionResponse>>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<PagedResult<InspectionResponse>>, ProblemHttpResult>> HandleAsync(
         [AsParameters] ListToolInspectionsRequest request,
         IHandler<ListToolInspectionsRequest, PagedResult<InspectionResponse>?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(request, cancellationToken) is { } page
             ? TypedResults.Ok(page)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Tool", request.ToolId);
 }

@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Orders;
@@ -125,7 +126,7 @@ public static class UpdateOrderEndpoint
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-    private static async Task<Results<Ok<OrderResponse>, NotFound, ValidationProblem>> HandleAsync(
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         int id,
         UpdateOrderRequest request,
         IHandler<UpdateOrderCommand, UpdateOrderResult> handler,
@@ -135,7 +136,7 @@ public static class UpdateOrderEndpoint
 
         if (result.NotFound)
         {
-            return TypedResults.NotFound();
+            return NotFoundProblem.For("Order", id);
         }
 
         return result.Order is { } order

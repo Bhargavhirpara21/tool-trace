@@ -83,6 +83,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
         builder.Services.AddScoped<IValidator<TestBody>, TestBodyValidator>();
         builder.Services.AddScoped<IValidator<TestQuery>, TestQueryValidator>();
+        ConfigureServices(builder.Services);
 
         _app = builder.Build();
         _app.UseApiPipeline();
@@ -104,6 +105,14 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         await _app.StartAsync();
         Client = _app.GetTestClient();
         Tokens = _app.Services.GetRequiredService<AccessTokenFactory>();
+    }
+
+    /// <summary>
+    /// Last registrations before the app is built; a registration here wins over the real one, so a subclass can stand
+    /// in a stub handler to drive an endpoint down a path that would otherwise need the database.
+    /// </summary>
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
     }
 
     public async Task DisposeAsync()

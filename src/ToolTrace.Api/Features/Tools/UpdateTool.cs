@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Tools;
 using ToolTrace.Infrastructure.Persistence;
@@ -64,12 +65,12 @@ public static class UpdateToolEndpoint
             .WithDescription("ToolNumber, CurrentWear and Status are not editable here; use PATCH for the status.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<ToolResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<ToolResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         UpdateToolRequest request,
         IHandler<UpdateToolCommand, ToolResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new UpdateToolCommand(id, request), cancellationToken) is { } tool
             ? TypedResults.Ok(tool)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Tool", id);
 }

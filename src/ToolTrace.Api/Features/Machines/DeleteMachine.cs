@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Machines;
@@ -70,11 +71,11 @@ public static class DeleteMachineEndpoint
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-    private static async Task<Results<NoContent, NotFound>> HandleAsync(
+    private static async Task<Results<NoContent, ProblemHttpResult>> HandleAsync(
         int id,
         IHandler<DeleteMachineRequest, bool> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new DeleteMachineRequest(id), cancellationToken)
             ? TypedResults.NoContent()
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Machine", id);
 }

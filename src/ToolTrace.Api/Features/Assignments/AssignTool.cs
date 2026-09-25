@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Common;
@@ -44,13 +45,13 @@ public sealed class AssignToolHandler(ToolTraceDbContext db, TimeProvider clock)
         Tool? tool = await db.Tools.SingleOrDefaultAsync(t => t.Id == request.ToolId, cancellationToken);
         if (tool is null)
         {
-            return new AssignToolResult(null, $"Tool {request.ToolId} does not exist.");
+            return new AssignToolResult(null, NotFoundProblem.Detail("Tool", request.ToolId));
         }
 
         Machine? machine = await db.Machines.SingleOrDefaultAsync(m => m.Id == request.MachineId, cancellationToken);
         if (machine is null)
         {
-            return new AssignToolResult(null, $"Machine {request.MachineId} does not exist.");
+            return new AssignToolResult(null, NotFoundProblem.Detail("Machine", request.MachineId));
         }
 
         bool hasActiveAssignment = await HasActiveAssignmentAsync(tool.Id, cancellationToken);

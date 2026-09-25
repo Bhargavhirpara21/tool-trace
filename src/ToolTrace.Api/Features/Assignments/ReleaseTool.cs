@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Common;
@@ -67,11 +68,11 @@ public static class ReleaseToolEndpoint
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-    private static async Task<Results<Ok<AssignmentResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<AssignmentResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         IHandler<ReleaseToolRequest, AssignmentResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new ReleaseToolRequest(id), cancellationToken) is { } assignment
             ? TypedResults.Ok(assignment)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Tool", id);
 }

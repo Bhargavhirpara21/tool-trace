@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Infrastructure.Persistence;
 
@@ -31,11 +32,11 @@ public static class GetOrderByIdEndpoint
             .WithSummary("Returns one production order (any authenticated role).")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<OrderResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         IHandler<GetOrderByIdRequest, OrderResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new GetOrderByIdRequest(id), cancellationToken) is { } order
             ? TypedResults.Ok(order)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Order", id);
 }

@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Machines;
 using ToolTrace.Infrastructure.Persistence;
@@ -65,12 +66,12 @@ public static class UpdateMachineEndpoint
             .WithSummary("Replaces a machine's description and status (Supervisor or Admin).")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<MachineResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<MachineResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         UpdateMachineRequest request,
         IHandler<UpdateMachineCommand, MachineResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new UpdateMachineCommand(id, request), cancellationToken) is { } machine
             ? TypedResults.Ok(machine)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Machine", id);
 }
