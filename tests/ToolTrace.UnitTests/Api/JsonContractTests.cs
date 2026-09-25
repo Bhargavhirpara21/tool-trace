@@ -29,15 +29,22 @@ public sealed class JsonContractTests(DevelopmentPipelineApp app) : IClassFixtur
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task Integers_are_documented_as_plain_integers()
+    [Theory]
+    [InlineData("CreateOrderRequest", "quantity")]
+    [InlineData("ToolResponse", "id")]
+    [InlineData("AssignToolRequest", "machineId")]
+    public async Task Integers_are_documented_as_plain_integers(string schemaName, string property)
     {
-        JsonElement quantity = (await GetSchemaAsync("CreateOrderRequest")).GetProperty("properties").GetProperty("quantity");
+        JsonElement schema = (await GetSchemaAsync(schemaName)).GetProperty("properties").GetProperty(property);
 
-        Assert.Equal("integer", quantity.GetProperty("type").ValueKind == JsonValueKind.Array
-            ? Assert.Single(quantity.GetProperty("type").EnumerateArray()).GetString()
-            : quantity.GetProperty("type").GetString());
-        Assert.False(quantity.TryGetProperty("pattern", out _), quantity.GetRawText());
+        // A nullable integer is ["integer", "null"]; the lenient web defaults made it ["integer", "string"] + pattern.
+        JsonElement type = schema.GetProperty("type");
+        string?[] types = type.ValueKind == JsonValueKind.Array
+            ? [.. type.EnumerateArray().Select(t => t.GetString())]
+            : [type.GetString()];
+        Assert.Contains("integer", types);
+        Assert.DoesNotContain("string", types);
+        Assert.False(schema.TryGetProperty("pattern", out _), schema.GetRawText());
     }
 
     [Theory]

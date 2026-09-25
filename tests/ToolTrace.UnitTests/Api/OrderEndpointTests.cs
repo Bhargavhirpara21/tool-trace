@@ -108,6 +108,19 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
         }
     }
 
+    [Fact]
+    public async Task An_order_without_a_quantity_is_a_400_naming_quantity()
+    {
+        object order = new { orderNumber = "TT-9001", partNumber = "P-77", dueDate = "2026-12-01" };
+
+        using HttpResponseMessage response = await SendAsync("POST", "/api/orders", RoleNames.Supervisor, order);
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        JsonElement errors = problem.RootElement.GetProperty("errors");
+        Assert.True(errors.TryGetProperty("Quantity", out JsonElement messages), errors.GetRawText());
+        Assert.Contains("must not be empty", messages[0].GetString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("POST", "/api/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":10,"priority":2,"dueDate":"2026-12-01"}""")]
     [InlineData("PATCH", "/api/orders/1", """{"priority":0}""")]
