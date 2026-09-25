@@ -2,9 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using ToolTrace.Api.Features.Assignments;
 using ToolTrace.Api.Features.Inspections;
+using ToolTrace.Api.Features.Machines;
 using ToolTrace.Api.Features.Orders;
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Inspections;
+using ToolTrace.Domain.Machines;
 using ToolTrace.Domain.Orders;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.UnitTests.Assignments;
@@ -154,6 +156,21 @@ public sealed class MissingReferenceTests
 
         Assert.Equal($"Machine {machineId} does not exist.", result.MachineError);
         Assert.False(result.NotFound);
+    }
+
+    [Fact]
+    public async Task A_machine_updated_after_it_was_deleted_meanwhile_is_a_404()
+    {
+        (_, int machineId) = await _store.SeedAsync();
+        _store.BeforeNextSave(async other => other.Machines.Remove(await other.Machines.SingleAsync(m => m.Id == machineId)));
+        await using ToolTraceDbContext db = _store.CreateContext();
+
+        MachineResponse? result = await new UpdateMachineHandler(db).HandleAsync(
+            new UpdateMachineCommand(machineId,
+                new UpdateMachineRequest("Mill 1b", MachineType.Mill, MachineStatus.Running, "Hall B")),
+            CancellationToken.None);
+
+        Assert.Null(result);
     }
 
     private async Task<AssignToolResult> AssignAsync(int toolId, int machineId)

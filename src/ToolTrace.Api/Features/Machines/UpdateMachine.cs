@@ -49,7 +49,16 @@ public sealed class UpdateMachineHandler(ToolTraceDbContext db) : IHandler<Updat
         }
 
         request.Details.ApplyTo(machine);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A machine has no concurrency token, so an UPDATE that matched no row means it was deleted after the
+            // lookup: the same 404 the lookup gives, not a 409 the endpoint never declares.
+            return null;
+        }
 
         int activeToolCount = await db.ToolAssignments
             .CountAsync(a => a.MachineId == machine.Id && a.ReleasedAtUtc == null, cancellationToken);

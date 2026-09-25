@@ -62,8 +62,10 @@ public static class UpdateToolEndpoint
             .RequireAuthorization(AuthPolicies.Supervisor)
             .WithName("UpdateTool")
             .WithSummary("Replaces a tool's description (Supervisor or Admin).")
-            .WithDescription("ToolNumber, CurrentWear and Status are not editable here; use PATCH for the status.")
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .WithDescription("ToolNumber, CurrentWear and Status are not editable here; use PATCH for the status. " +
+                "409 Concurrency.Conflict when the tool's status changed (e.g. it was assigned) while the request ran.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
     private static async Task<Results<Ok<ToolResponse>, ProblemHttpResult>> HandleAsync(
         int id,
