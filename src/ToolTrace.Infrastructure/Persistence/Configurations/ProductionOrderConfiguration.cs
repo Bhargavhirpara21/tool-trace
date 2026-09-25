@@ -11,7 +11,10 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
 
     public void Configure(EntityTypeBuilder<ProductionOrder> builder)
     {
-        builder.ToTable("ProductionOrders");
+        // A reason exists exactly when the order is Cancelled: the cancel transition requires one and nothing else
+        // sets it, so the database refuses a Cancelled row whose "why" could not be answered (and a stray reason).
+        builder.ToTable("ProductionOrders", t => t.HasCheckConstraint("CK_ProductionOrders_CancellationReason",
+            "([Status] = 'Cancelled' AND [CancellationReason] IS NOT NULL) OR ([Status] <> 'Cancelled' AND [CancellationReason] IS NULL)"));
         builder.HasKey(o => o.Id);
 
         builder.Property(o => o.OrderNumber).HasMaxLength(32).IsRequired();

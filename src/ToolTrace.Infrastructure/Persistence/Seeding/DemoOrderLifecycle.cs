@@ -51,13 +51,20 @@ internal static class DemoOrderLifecycle
     /// <summary>Moves a Draft <paramref name="order"/> along <paramref name="path"/>, one transition every six hours from <paramref name="startUtc"/>.</summary>
     public static void Drive(ProductionOrder order, DemoOrderPath path, string cancellationReason, DateTime startUtc)
     {
+        TimeSpan step = TimeSpan.FromHours(6);
         if (path.Direct)
         {
-            order.Status = path.Target;
+            // Same end state and timestamp the replay would have produced, through the domain's checked escape hatch.
+            int transitions = TriggersFor(path).Count;
+            order.Rehydrate(
+                path.Target,
+                transitions == 0 ? null : startUtc + (step * (transitions - 1)),
+                rejectionNote: path.ReworkedOnce ? RejectionNote : null,
+                cancellationReason: path.Target == OrderStatus.Cancelled ? cancellationReason : null);
             return;
         }
 
-        SteppingClock clock = new(startUtc, TimeSpan.FromHours(6));
+        SteppingClock clock = new(startUtc, step);
         foreach (OrderTrigger trigger in TriggersFor(path))
         {
             TransitionContext context = new()

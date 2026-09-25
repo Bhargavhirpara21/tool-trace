@@ -24,7 +24,11 @@ public class ProductionOrder
     /// <summary>Calendar due date; a date, not an instant (FR-5.4 compares it with today).</summary>
     public DateOnly DueDate { get; set; }
 
-    public OrderStatus Status { get; set; } = OrderStatus.Draft;
+    /// <summary>
+    /// Changed only by <see cref="Transition"/>; <see cref="Rehydrate"/> is the one explicit escape hatch for seed
+    /// and test data that must start mid-lifecycle.
+    /// </summary>
+    public OrderStatus Status { get; private set; } = OrderStatus.Draft;
 
     /// <summary>The machine that runs the order; null until one is chosen (required to release, §5.2).</summary>
     public int? MachineId { get; set; }
@@ -85,6 +89,50 @@ public class ProductionOrder
 
         Status = transition.To;
         StatusChangedAtUtc = clock.UtcNow;
+    }
+
+    /// <summary>
+    /// Escape hatch for seed, perf and test data: puts a new Draft order straight into <paramref name="status"/>
+    /// without firing triggers, for histories the state machine cannot replay (e.g. an order in QualityCheck on a
+    /// machine that has since gone into Maintenance). It still refuses a state no transition sequence could leave
+    /// behind: past Draft needs a transition time; Released onwards (except Cancelled) needs a machine and a
+    /// quantity; Cancelled needs a reason and only Cancelled may carry one; a rejection note needs a state a
+    /// rejection can precede. Never call it from a request path; use <see cref="Transition"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The order is not a new Draft.</exception>
+    /// <exception cref="ArgumentException">The requested state is inconsistent.</exception>
+    public void Rehydrate(
+        OrderStatus status, DateTime? statusChangedAtUtc, string? rejectionNote = null, string? cancellationReason = null)
+    {
+        if (Status != OrderStatus.Draft || StatusChangedAtUtc is not null)
+        {
+            throw new InvalidOperationException($"Order {OrderNumber} is already in state {Status}; only a new Draft can be rehydrated.");
+        }
+
+        bool pastDraft = status != OrderStatus.Draft;
+        bool needsMachine = status is not (OrderStatus.Draft or OrderStatus.Cancelled);
+        string? problem = status switch
+        {
+            _ when pastDraft != statusChangedAtUtc.HasValue =>
+                pastDraft ? "a transition time is required past Draft" : "a Draft has no transition time",
+            _ when needsMachine && MachineId is null && Machine is null => $"{status} requires an assigned machine",
+            _ when needsMachine && Quantity <= 0 => $"{status} requires a quantity greater than 0",
+            OrderStatus.Cancelled when string.IsNullOrWhiteSpace(cancellationReason) => "Cancelled requires a reason",
+            not OrderStatus.Cancelled when cancellationReason is not null => "only a Cancelled order has a cancellation reason",
+            OrderStatus.Draft or OrderStatus.Released when rejectionNote is not null =>
+                $"{status} cannot follow a QualityCheck rejection",
+            _ => null,
+        };
+
+        if (problem is not null)
+        {
+            throw new ArgumentException($"Order {OrderNumber} cannot be rehydrated to {status}: {problem}.", nameof(status));
+        }
+
+        Status = status;
+        StatusChangedAtUtc = statusChangedAtUtc;
+        RejectionNote = rejectionNote?.Trim();
+        CancellationReason = cancellationReason?.Trim();
     }
 
     /// <summary>FR-5.1: throws <see cref="OrderRules.NotEditable"/> unless the order is still a Draft.</summary>

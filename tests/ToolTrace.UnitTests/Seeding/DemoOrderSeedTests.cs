@@ -7,26 +7,17 @@ namespace ToolTrace.UnitTests.Seeding;
 /// <summary>The demo orders reach their states through the state machine, except the one the seed data cannot drive.</summary>
 public class DemoOrderSeedTests
 {
-    private const string DirectlyAssignedOrder = "PO-2026-0008";
-
     private readonly DemoDataset _data = DemoDataset.Create();
 
     private ProductionOrder Order(int n) => _data.Orders.Single(o => o.OrderNumber == $"PO-2026-{n:D4}");
 
     [Fact]
-    public void Every_order_past_draft_took_real_transitions_except_the_one_on_the_machine_in_maintenance()
+    public void Every_order_past_draft_has_a_transition_time_before_the_anchor()
     {
         foreach (ProductionOrder order in _data.Orders.Where(o => o.Status != OrderStatus.Draft))
         {
-            if (order.OrderNumber == DirectlyAssignedOrder)
-            {
-                Assert.Null(order.StatusChangedAtUtc);
-            }
-            else
-            {
-                Assert.NotNull(order.StatusChangedAtUtc);
-                Assert.True(order.StatusChangedAtUtc <= DemoDataset.AnchorUtc, $"{order.OrderNumber} changed after the anchor.");
-            }
+            Assert.NotNull(order.StatusChangedAtUtc);
+            Assert.True(order.StatusChangedAtUtc <= DemoDataset.AnchorUtc, $"{order.OrderNumber} changed after the anchor.");
         }
 
         Assert.All(_data.Orders.Where(o => o.Status == OrderStatus.Draft), o => Assert.Null(o.StatusChangedAtUtc));

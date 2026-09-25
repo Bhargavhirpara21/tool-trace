@@ -8,11 +8,14 @@ public class PerfDatasetTests
 {
     private static readonly int[] MachineIds = [1, 2, 3, 4, 5, 6, 7, 8];
 
+    // Machines 3 and 6 are Down/Maintenance: started orders must never land on them.
+    private static readonly int[] ReadyMachineIds = [1, 2, 4, 5, 7, 8];
+
     private static readonly List<Tool> Tools =
         [.. Enumerable.Range(1, PerfDataset.ToolCount).Select(PerfDataset.CreateTool)];
 
     private static readonly List<ProductionOrder> Orders =
-        [.. Enumerable.Range(1, PerfDataset.OrderCount).Select(n => PerfDataset.CreateOrder(n, MachineIds))];
+        [.. Enumerable.Range(1, PerfDataset.OrderCount).Select(n => PerfDataset.CreateOrder(n, MachineIds, ReadyMachineIds))];
 
     [Fact]
     public void Is_large_enough_for_NFR3()
@@ -51,9 +54,38 @@ public class PerfDatasetTests
     }
 
     [Fact]
+    public void Orders_carry_the_same_state_data_a_real_transition_would_leave()
+    {
+        Assert.All(Orders, o => Assert.Equal(o.Status != OrderStatus.Draft, o.StatusChangedAtUtc.HasValue));
+        Assert.All(Orders, o => Assert.Equal(o.Status == OrderStatus.Cancelled, o.CancellationReason is not null));
+        Assert.All(Orders.Where(o => o.RejectionNote is not null),
+            o => Assert.True(o.Status is OrderStatus.InProgress or OrderStatus.QualityCheck or OrderStatus.Completed));
+        Assert.Contains(Orders, o => o.RejectionNote is not null);
+    }
+
+    [Fact]
+    public void Started_orders_run_only_on_machines_the_start_guard_accepts()
+    {
+        List<ProductionOrder> started =
+            [.. Orders.Where(o => o.Status is OrderStatus.InProgress or OrderStatus.QualityCheck or OrderStatus.Completed)];
+
+        Assert.NotEmpty(started);
+        Assert.All(started, o => Assert.Contains(o.MachineId!.Value, ReadyMachineIds));
+    }
+
+    [Fact]
+    public void Without_ready_machines_no_order_is_started()
+    {
+        List<ProductionOrder> orders = [.. Enumerable.Range(1, 60).Select(n => PerfDataset.CreateOrder(n, MachineIds, []))];
+
+        Assert.All(orders, o => Assert.True(o.Status is OrderStatus.Draft or OrderStatus.Released or OrderStatus.Cancelled));
+        Assert.Contains(orders, o => o.Status == OrderStatus.Released);
+    }
+
+    [Fact]
     public void Without_machines_orders_fall_back_to_statuses_that_need_none()
     {
-        List<ProductionOrder> orders = [.. Enumerable.Range(1, 60).Select(n => PerfDataset.CreateOrder(n, []))];
+        List<ProductionOrder> orders = [.. Enumerable.Range(1, 60).Select(n => PerfDataset.CreateOrder(n, [], []))];
 
         Assert.All(orders, o => Assert.Null(o.MachineId));
         Assert.All(orders, o => Assert.True(o.Status is OrderStatus.Draft or OrderStatus.Cancelled));

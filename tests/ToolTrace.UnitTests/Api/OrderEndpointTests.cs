@@ -37,7 +37,15 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
 
         using HttpResponseMessage response = await SendAsync(method, path, RoleNames.Operator, body);
 
-        await AssertProblemAsync(response, HttpStatusCode.Forbidden);
+        // Like the 400/409 bodies, the 403 names what refused the caller: the policy and the roles it needs.
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.Forbidden);
+        Assert.Equal(
+            "RequireSupervisor: this action needs the Supervisor or Admin role; the caller has Operator.",
+            problem.RootElement.GetProperty("detail").GetString());
+        Assert.Equal("RequireSupervisor", problem.RootElement.GetProperty("policy").GetString());
+        Assert.Equal(
+            [RoleNames.Supervisor, RoleNames.Admin],
+            problem.RootElement.GetProperty("requiredRoles").EnumerateArray().Select(r => r.GetString()));
     }
 
     [Theory]

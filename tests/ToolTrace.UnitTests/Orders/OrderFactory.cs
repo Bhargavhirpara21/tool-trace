@@ -31,15 +31,28 @@ internal static class OrderFactory
     public static readonly TransitionContext AllGuardsSatisfied =
         new() { MachineStatus = MachineStatus.Running, Reason = "Surface finish out of tolerance" };
 
-    public static ProductionOrder InState(OrderStatus status, int? machineId = 1, int quantity = 10) => new()
+    public const string CancellationReason = "Customer withdrew the order";
+
+    /// <summary>A new order put into <paramref name="status"/> through the domain's <see cref="ProductionOrder.Rehydrate"/>.</summary>
+    public static ProductionOrder InState(OrderStatus status, int? machineId = 1, int quantity = 10)
     {
-        OrderNumber = OrderNumber,
-        PartNumber = "P-77",
-        Quantity = quantity,
-        DueDate = new DateOnly(2026, 12, 1),
-        Status = status,
-        MachineId = machineId,
-    };
+        ProductionOrder order = new()
+        {
+            OrderNumber = OrderNumber,
+            PartNumber = "P-77",
+            Quantity = quantity,
+            DueDate = new DateOnly(2026, 12, 1),
+            MachineId = machineId,
+        };
+
+        if (status != OrderStatus.Draft)
+        {
+            order.Rehydrate(status, FixedClock.Instant.AddDays(-1),
+                cancellationReason: status == OrderStatus.Cancelled ? CancellationReason : null);
+        }
+
+        return order;
+    }
 
     /// <summary>The lowest role the PRD §5.2 table allows for each trigger.</summary>
     public static string[] LeastRoleFor(OrderTrigger trigger) =>

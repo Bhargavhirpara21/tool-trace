@@ -41,6 +41,7 @@ public class OrderTransitionGridTests
     public void Exactly_the_prd_transitions_succeed_and_every_other_cell_throws(OrderStatus from, OrderTrigger trigger)
     {
         ProductionOrder order = OrderFactory.InState(from);
+        DateTime? changedBefore = order.StatusChangedAtUtc;
 
         // Admin holds every permission, and every guard is satisfied: only the table can refuse.
         void Act() => order.Transition(trigger, OrderFactory.Admin, OrderFactory.AllGuardsSatisfied, new FixedClock());
@@ -59,7 +60,7 @@ public class OrderTransitionGridTests
             Assert.Contains($"state {from}", violation.Message, StringComparison.Ordinal);
             Assert.Contains($"'{trigger.ToString().ToLowerInvariant()}'", violation.Message, StringComparison.Ordinal);
             Assert.Equal(from, order.Status);
-            Assert.Null(order.StatusChangedAtUtc);
+            Assert.Equal(changedBefore, order.StatusChangedAtUtc);
         }
     }
 
@@ -114,7 +115,7 @@ public class OrderTransitionGridTests
             OrderTrigger.Cancel, OrderFactory.Supervisor, new TransitionContext { Reason = "duplicate order" }, new FixedClock()));
 
         Assert.Contains("Cancelled", violation.Message, StringComparison.Ordinal);
-        Assert.Null(order.CancellationReason);
+        Assert.Equal(OrderFactory.CancellationReason, order.CancellationReason);
     }
 
     [Fact]

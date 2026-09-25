@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -57,6 +58,9 @@ public static class AuthenticationSetup
             });
 
         services.AddAuthorizationBuilder().AddToolTracePolicies();
+
+        // A 403 body names the refusing policy and the roles it needs, like the 400/409 bodies name their rule.
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, ForbiddenProblemDetailsHandler>();
 
         // The sign-in manager needs the authentication services above, so it is registered here, not in
         // Infrastructure. The API uses only CheckPasswordSignInAsync (password check plus lockout accounting).

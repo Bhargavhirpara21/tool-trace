@@ -16,6 +16,8 @@ public static class PerfDataset
     public const int OrderCount = 1500;
     public const string ToolNumberPrefix = "PF-";
     public const string OrderNumberPrefix = "PO-PERF-";
+    public const string PerfCancellationReason = "Performance dataset: synthetic cancellation.";
+    public const string PerfRejectionNote = "Performance dataset: synthetic QualityCheck rejection.";
 
     private static readonly ToolType[] ToolTypes = Enum.GetValues<ToolType>();
     private static readonly OrderStatus[] OrderStatuses = Enum.GetValues<OrderStatus>();
@@ -78,15 +80,31 @@ public static class PerfDataset
 
     /// <summary>
     /// Perf order number <paramref name="n"/> (1-based); statuses cycle through every value. Takes machine ids,
-    /// not entities, so batches can clear the change tracker without re-inserting machines.
+    /// not entities, so batches can clear the change tracker without re-inserting machines. Orders that have been
+    /// started (InProgress, QualityCheck, Completed) run on one of <paramref name="readyMachineIds"/> (Running or
+    /// Idle), as the start guard requires. The state is set through <see cref="ProductionOrder.Rehydrate"/>, so every
+    /// perf order past Draft carries a transition time, every Cancelled one a (synthetic) reason, and reworked ones
+    /// a rejection note, exactly like an order driven through the state machine.
     /// </summary>
-    public static ProductionOrder CreateOrder(int n, IReadOnlyList<int> machineIds)
+    public static ProductionOrder CreateOrder(int n, IReadOnlyList<int> machineIds, IReadOnlyList<int> readyMachineIds)
     {
-        OrderStatus status = OrderStatuses[n % OrderStatuses.Length];
-        bool mayLackMachine = status is OrderStatus.Draft or OrderStatus.Cancelled;
-        int? machineId = machineIds.Count == 0 || (mayLackMachine && n / 6 % 2 == 1) ? null : machineIds[n % machineIds.Count];
+        ArgumentNullException.ThrowIfNull(machineIds);
+        ArgumentNullException.ThrowIfNull(readyMachineIds);
 
-        return new ProductionOrder
+        OrderStatus status = OrderStatuses[n % OrderStatuses.Length];
+        bool started = status is OrderStatus.InProgress or OrderStatus.QualityCheck or OrderStatus.Completed;
+        bool mayLackMachine = status is OrderStatus.Draft or OrderStatus.Cancelled;
+        IReadOnlyList<int> pool = started ? readyMachineIds : machineIds;
+        int? machineId = pool.Count == 0 || (mayLackMachine && n / 6 % 2 == 1) ? null : pool[n % pool.Count];
+
+        // Fall back rather than break an invariant: no ready machine means the order cannot have been started,
+        // and no machine at all means it cannot have been released.
+        if (machineId is null && !mayLackMachine)
+        {
+            (status, started) = (OrderStatus.Draft, false);
+        }
+
+        ProductionOrder order = new()
         {
             OrderNumber = OrderNumber(n),
             PartNumber = $"PRF-{n % 250:D4}-A",
@@ -94,9 +112,19 @@ public static class PerfDataset
             Quantity = 1 + (n * 37 % 500),
             Priority = Priorities[n % Priorities.Length],
             DueDate = DateOnly.FromDateTime(DemoDataset.AnchorUtc).AddDays((n % 120) - 60),
-            // Without a machine an order cannot be past Draft, so fall back rather than break the invariant.
-            Status = machineId is null && !mayLackMachine ? OrderStatus.Draft : status,
             MachineId = machineId,
         };
+
+        if (status != OrderStatus.Draft)
+        {
+            bool reworked = started && n % 7 == 0;
+            order.Rehydrate(
+                status,
+                DemoDataset.AnchorUtc.AddDays(-(n % 45)).AddHours(-(n % 24)),
+                rejectionNote: reworked ? PerfRejectionNote : null,
+                cancellationReason: status == OrderStatus.Cancelled ? PerfCancellationReason : null);
+        }
+
+        return order;
     }
 }

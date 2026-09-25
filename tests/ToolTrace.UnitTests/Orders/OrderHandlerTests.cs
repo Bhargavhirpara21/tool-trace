@@ -92,7 +92,8 @@ public sealed class OrderHandlerTests
     {
         int id = await SeedOrderAsync(OrderStatus.Released);
         _db.BeforeNextSave(
-            async other => (await other.ProductionOrders.SingleAsync(o => o.Id == id)).Status = OrderStatus.Cancelled,
+            async other => (await other.ProductionOrders.SingleAsync(o => o.Id == id)).Transition(OrderTrigger.Cancel,
+                OrderFactory.Supervisor, new TransitionContext { Reason = "Cancelled concurrently" }, new FixedClock()),
             InMemoryToolTraceDb.StatusTokenMismatch());
 
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => FireAsync(id, OrderTrigger.Start, RoleNames.Operator));
