@@ -33,6 +33,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 
     public const string StubReadyCheckName = "stub-ready";
 
+    /// <summary>A token subject whose account no longer exists (deleted after the token was issued).</summary>
+    public const string DeletedUserId = "deleted-user";
+
     /// <summary>The JWT settings of the test app, test-only key included.</summary>
     public static JwtOptions Jwt { get; } = new()
     {
@@ -44,6 +47,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
     private WebApplication? _app;
 
     public HttpClient Client { get; private set; } = null!;
+
+    /// <summary>The app's root service provider, for asserting on configured options.</summary>
+    public IServiceProvider Services => _app?.Services ?? throw new InvalidOperationException("The app is not started.");
 
     /// <summary>Signs access tokens with the app's own settings.</summary>
     public AccessTokenFactory Tokens { get; private set; } = null!;
@@ -63,6 +69,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
             ["Jwt:SigningKey"] = Jwt.SigningKey,
         });
         builder.Services.AddApiPlatform();
+
+        // No database: every token subject is an account except DeletedUserId (registered first, so it wins the TryAdd).
+        builder.Services.AddSingleton<ITokenSubjectCheck, StubTokenSubjectCheck>();
         builder.Services.AddApiAuthentication(builder.Configuration);
         builder.Services.AddInfrastructure(builder.Configuration);
         builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
@@ -115,6 +124,12 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
     public sealed class TestQueryValidator : AbstractValidator<TestQuery>
     {
         public TestQueryValidator() => RuleFor(query => query.N).GreaterThan(0).WithMessage("N must be greater than 0.");
+    }
+
+    public sealed class StubTokenSubjectCheck : ITokenSubjectCheck
+    {
+        public Task<bool> IsActiveAccountAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(userId != DeletedUserId);
     }
 
     public sealed class StubHealthCheck : IHealthCheck
