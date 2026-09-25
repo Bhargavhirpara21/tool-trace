@@ -2,6 +2,8 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Infrastructure.Identity;
 using ToolTrace.Infrastructure.Persistence;
@@ -29,6 +31,7 @@ public sealed class RefreshHandler(
     ToolTraceDbContext db,
     UserManager<ApplicationUser> userManager,
     AuthTokenService tokens,
+    IOptions<JwtOptions> jwt,
     TimeProvider timeProvider) : IHandler<RefreshRequest, AuthResult>
 {
     public const string InvalidToken = "The refresh token is invalid, expired or already used. Sign in again.";
@@ -50,8 +53,15 @@ public sealed class RefreshHandler(
             return AuthResult.Unauthorized(InvalidToken);
         }
 
+        // The family's absolute end is checked on its own, not only through the token's capped expiry: shortening
+        // Jwt:RefreshTokenFamilyDays then also ends families whose tokens were issued under the longer setting.
+        if (stored.ExpiresAtUtc <= now || AuthTokenService.FamilyEndsAtUtc(stored.FamilyCreatedAtUtc, jwt.Value) <= now)
+        {
+            return AuthResult.Unauthorized(InvalidToken);
+        }
+
         ApplicationUser? user = await userManager.FindByIdAsync(stored.UserId);
-        if (stored.ExpiresAtUtc <= now || user is null || await userManager.IsLockedOutAsync(user))
+        if (user is null || await userManager.IsLockedOutAsync(user))
         {
             return AuthResult.Unauthorized(InvalidToken);
         }
@@ -61,7 +71,7 @@ public sealed class RefreshHandler(
         stored.UsedAtUtc = now;
         try
         {
-            return AuthResult.Success(await tokens.IssueAsync(user, stored.FamilyId, cancellationToken));
+            return AuthResult.Success(await tokens.IssueAsync(user, stored, cancellationToken));
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -85,7 +95,8 @@ public static class RefreshEndpoint
             .WithName("RefreshTokens")
             .WithSummary("Exchanges a refresh token for a new access and refresh token.")
             .WithDescription("Each refresh token works once. Replaying a used token returns 401 and revokes every " +
-                "token descending from the same login.")
+                "token descending from the same login. However often it is refreshed, a login's tokens stop working " +
+                "30 days after the login (Jwt:RefreshTokenFamilyDays); then the client must sign in again.")
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
     private static async Task<Results<Ok<AuthTokensResponse>, ProblemHttpResult>> HandleAsync(

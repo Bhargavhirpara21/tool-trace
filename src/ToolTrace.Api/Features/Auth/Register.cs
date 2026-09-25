@@ -79,7 +79,7 @@ public sealed class RegisterHandler(
                     $"Could not add a new user to {RoleNames.Operator}: {roleAdded.Errors.First().Description}");
             }
 
-            AuthTokensResponse pair = await tokens.IssueAsync(user, familyId: null, ct);
+            AuthTokensResponse pair = await tokens.IssueAsync(user, rotated: null, ct);
             await transaction.CommitAsync(ct);
             return new RegisterResult(pair);
         }, cancellationToken);

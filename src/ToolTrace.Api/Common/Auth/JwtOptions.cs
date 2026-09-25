@@ -28,6 +28,12 @@ public sealed class JwtOptions
     /// <summary>Refresh-token lifetime. Refresh tokens are stored, rotated on use and revocable.</summary>
     public int RefreshTokenDays { get; set; } = 7;
 
+    /// <summary>
+    /// Absolute lifetime of a refresh-token family, counted from the sign-in that started it. Rotation slides each
+    /// token's expiry forward, so without this cap a client refreshing at least weekly would never sign in again.
+    /// </summary>
+    public int RefreshTokenFamilyDays { get; set; } = 30;
+
     public byte[] SigningKeyBytes => Encoding.UTF8.GetBytes(SigningKey ?? string.Empty);
 }
 
@@ -73,6 +79,11 @@ public sealed class JwtOptionsValidator : IValidateOptions<JwtOptions>
         if (options.RefreshTokenDays is < 1 or > 90)
         {
             failures.Add("Jwt:RefreshTokenDays must be between 1 and 90.");
+        }
+
+        if (options.RefreshTokenFamilyDays < options.RefreshTokenDays || options.RefreshTokenFamilyDays > 365)
+        {
+            failures.Add("Jwt:RefreshTokenFamilyDays must be at least Jwt:RefreshTokenDays and at most 365.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

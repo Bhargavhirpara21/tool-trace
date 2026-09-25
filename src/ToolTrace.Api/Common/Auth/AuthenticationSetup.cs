@@ -38,6 +38,14 @@ public static class AuthenticationSetup
 
                 // Keep the JWT claim names as issued ("sub", "role"), instead of the legacy XML-schema claim URIs.
                 bearer.MapInboundClaims = false;
+
+                // A 401 challenge is a bare "Bearer": error_description would tell a caller which check its token
+                // failed (signature, issuer, audience, expiry), which helps an attacker more than a client.
+                bearer.IncludeErrorDetails = false;
+
+                // After the signature and claims checks: the subject must still be an account (TokenSubjectValidation).
+                bearer.Events = new JwtBearerEvents { OnTokenValidated = TokenSubjectValidation.ValidateAsync };
+
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
@@ -66,6 +74,7 @@ public static class AuthenticationSetup
         // Infrastructure. The API uses only CheckPasswordSignInAsync (password check plus lockout accounting).
         new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole), services).AddSignInManager();
 
+        services.TryAddScoped<ITokenSubjectCheck, DatabaseTokenSubjectCheck>();
         services.AddSingleton<AccessTokenFactory>();
         services.AddScoped<AuthTokenService>();
 

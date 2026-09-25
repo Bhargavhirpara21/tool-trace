@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Features.Auth;
@@ -65,6 +67,36 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         await AssertProblemAsync(response, 401);
+
+        // IncludeErrorDetails = false: the challenge does not say which check failed (no error, no error_description).
+        AuthenticationHeaderValue challenge = Assert.Single(response.Headers.WwwAuthenticate);
+        Assert.Equal("Bearer", challenge.Scheme);
+        Assert.Null(challenge.Parameter);
+    }
+
+    [Theory]
+    [InlineData("/api/auth/me")]
+    [InlineData("/test/actor")]
+    public async Task A_valid_token_whose_user_no_longer_exists_is_a_401_problem(string path)
+    {
+        // Correctly signed and unexpired, but the account was deleted after the token was issued.
+        AccessToken token = app.Tokens.Create(PipelineTestApp.DeletedUserId, "gone@tooltrace.demo", [RoleNames.Admin]);
+
+        using HttpResponseMessage response = await SendAsync(path, token.Token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertProblemAsync(response, 401);
+        Assert.Null(Assert.Single(response.Headers.WwwAuthenticate).Parameter);
+    }
+
+    [Fact]
+    public void The_bearer_handler_does_not_put_error_details_into_the_challenge()
+    {
+        JwtBearerOptions bearer = app.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        Assert.False(bearer.IncludeErrorDetails);
+        Assert.NotNull(bearer.Events?.OnTokenValidated);
     }
 
     [Theory]

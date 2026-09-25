@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Health;
@@ -17,6 +18,7 @@ using ToolTrace.Api.Common.Validation;
 using ToolTrace.Api.Features.Auth;
 using ToolTrace.Domain.Common;
 using ToolTrace.Infrastructure;
+using ToolTrace.UnitTests.Auth;
 
 namespace ToolTrace.UnitTests.Api;
 
@@ -33,6 +35,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 
     public const string StubReadyCheckName = "stub-ready";
 
+    /// <summary>A token subject whose account no longer exists (deleted after the token was issued).</summary>
+    public const string DeletedUserId = "deleted-user";
+
     /// <summary>The JWT settings of the test app, test-only key included.</summary>
     public static JwtOptions Jwt { get; } = new()
     {
@@ -45,8 +50,14 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
 
     public HttpClient Client { get; private set; } = null!;
 
+    /// <summary>The app's root service provider, for asserting on configured options.</summary>
+    public IServiceProvider Services => _app?.Services ?? throw new InvalidOperationException("The app is not started.");
+
     /// <summary>Signs access tokens with the app's own settings.</summary>
     public AccessTokenFactory Tokens { get; private set; } = null!;
+
+    /// <summary>Everything the app logs (at the host's configured levels).</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
 
     /// <summary>The only ready check. Tests that make it unhealthy must restore it.</summary>
     public StubHealthCheck ReadyCheck { get; } = new();
@@ -56,6 +67,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = environmentName });
         builder.WebHost.UseTestServer();
+        builder.Logging.AddProvider(Logs);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Jwt:Issuer"] = Jwt.Issuer,
@@ -63,6 +75,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
             ["Jwt:SigningKey"] = Jwt.SigningKey,
         });
         builder.Services.AddApiPlatform();
+
+        // No database: every token subject is an account except DeletedUserId (registered first, so it wins the TryAdd).
+        builder.Services.AddSingleton<ITokenSubjectCheck, StubTokenSubjectCheck>();
         builder.Services.AddApiAuthentication(builder.Configuration);
         builder.Services.AddInfrastructure(builder.Configuration);
         builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
@@ -77,6 +92,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/rule", string () =>
             throw new DomainRuleViolationException("Order.InvalidTransition", "Draft cannot move to Completed."));
         test.MapGet("/concurrency", string () => throw new DbUpdateConcurrencyException(SecretMessage));
+        test.MapGet("/save-failure", string () => throw new DbUpdateException(SecretMessage));
         test.MapPost("/body", (TestBody body) => TypedResults.Ok(body));
         test.MapGet("/query/{n:int}", ([AsParameters] TestQuery query) => TypedResults.Ok(query));
         test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);
@@ -115,6 +131,12 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
     public sealed class TestQueryValidator : AbstractValidator<TestQuery>
     {
         public TestQueryValidator() => RuleFor(query => query.N).GreaterThan(0).WithMessage("N must be greater than 0.");
+    }
+
+    public sealed class StubTokenSubjectCheck : ITokenSubjectCheck
+    {
+        public Task<bool> IsActiveAccountAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(userId != DeletedUserId);
     }
 
     public sealed class StubHealthCheck : IHealthCheck
