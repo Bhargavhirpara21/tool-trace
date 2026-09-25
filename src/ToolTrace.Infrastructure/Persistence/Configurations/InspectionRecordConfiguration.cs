@@ -8,6 +8,9 @@ namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
 internal sealed class InspectionRecordConfiguration : IEntityTypeConfiguration<InspectionRecord>
 {
+    /// <summary>The foreign key from an inspection to its tool; SQL Server names it in error 547.</summary>
+    public const string ToolForeignKeyName = "FK_InspectionRecords_Tools_ToolId";
+
     public void Configure(EntityTypeBuilder<InspectionRecord> builder)
     {
         builder.ToTable("InspectionRecords");
@@ -29,6 +32,7 @@ internal sealed class InspectionRecordConfiguration : IEntityTypeConfiguration<I
         builder.HasOne(i => i.Tool)
             .WithMany(t => t.Inspections)
             .HasForeignKey(i => i.ToolId)
+            .HasConstraintName(ToolForeignKeyName)
             .OnDelete(DeleteBehavior.Restrict);
 
         // FR-6.2: history per tool, newest first. Also serves as the index for the ToolId foreign key.

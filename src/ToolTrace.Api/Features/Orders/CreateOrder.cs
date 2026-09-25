@@ -85,6 +85,11 @@ public sealed class CreateOrderHandler(ToolTraceDbContext db) : IHandler<CreateO
         {
             throw Duplicate(request.OrderNumber);
         }
+        catch (DbUpdateException exception) when (exception.IsMissingMachineReference())
+        {
+            // The machine was deleted between the lookup and the save: the same 400 the lookup gives, not a 500.
+            return new CreateOrderResult(null, $"Machine {request.MachineId} does not exist.");
+        }
 
         OrderResponse created = await db.ProductionOrders.AsNoTracking()
             .Where(o => o.Id == order.Id)

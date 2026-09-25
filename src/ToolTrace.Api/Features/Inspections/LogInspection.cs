@@ -62,7 +62,16 @@ public sealed class LogInspectionHandler(ToolTraceDbContext db, TimeProvider clo
             MeasuredAtUtc = clock.GetUtcNow().UtcDateTime,
         };
         db.InspectionRecords.Add(inspection);
-        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsMissingToolReference())
+        {
+            // The tool was deleted between the lookup and the save: the same 404 the lookup gives, not a 500.
+            return null;
+        }
 
         return InspectionResponse.From(inspection);
     }

@@ -67,11 +67,17 @@ public sealed class AssignToolHandler(ToolTraceDbContext db, TimeProvider clock)
         }
         catch (DbUpdateConcurrencyException)
         {
-            // The tool row changed after it was read. If a racing assign won, say so; otherwise (e.g. it was retired
-            // meanwhile) the generic 409 Concurrency.Conflict is the honest answer.
+            // The tool row changed after it was read. If a racing assign won, say so; if the tool was deleted
+            // meanwhile, answer as the lookup now would (404); otherwise (e.g. it was retired meanwhile) the generic
+            // 409 Concurrency.Conflict is the honest answer.
             if (await HasActiveAssignmentAsync(tool.Id, CancellationToken.None))
             {
                 throw AlreadyAssigned(tool);
+            }
+
+            if (!await db.Tools.AnyAsync(t => t.Id == tool.Id, CancellationToken.None))
+            {
+                return new AssignToolResult(null, NotFoundProblem.Detail("Tool", request.ToolId));
             }
 
             throw;
@@ -79,6 +85,15 @@ public sealed class AssignToolHandler(ToolTraceDbContext db, TimeProvider clock)
         catch (DbUpdateException exception) when (exception.IsActiveToolAssignmentViolation())
         {
             throw AlreadyAssigned(tool);
+        }
+        catch (DbUpdateException exception) when (exception.IsMissingToolReference())
+        {
+            // Deleted between the lookup and the save: the same 404 the lookup gives, not a 500.
+            return new AssignToolResult(null, NotFoundProblem.Detail("Tool", request.ToolId));
+        }
+        catch (DbUpdateException exception) when (exception.IsMissingMachineReference())
+        {
+            return new AssignToolResult(null, NotFoundProblem.Detail("Machine", request.MachineId));
         }
 
         return new AssignToolResult(AssignmentResponse.From(assignment, tool, machine), null);

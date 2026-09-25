@@ -11,6 +11,12 @@ internal sealed class ToolAssignmentConfiguration : IEntityTypeConfiguration<Too
     /// <summary>The filtered unique index that enforces FR-4.3; WP1.5 maps its violation to a 409.</summary>
     public const string ActiveToolIndexName = "IX_ToolAssignments_ActiveTool";
 
+    /// <summary>The foreign key from an assignment to its tool; SQL Server names it in error 547.</summary>
+    public const string ToolForeignKeyName = "FK_ToolAssignments_Tools_ToolId";
+
+    /// <summary>The foreign key from an assignment to its machine; SQL Server names it in error 547.</summary>
+    public const string MachineForeignKeyName = "FK_ToolAssignments_Machines_MachineId";
+
     public void Configure(EntityTypeBuilder<ToolAssignment> builder)
     {
         builder.ToTable("ToolAssignments", t =>
@@ -36,11 +42,13 @@ internal sealed class ToolAssignmentConfiguration : IEntityTypeConfiguration<Too
         builder.HasOne(a => a.Tool)
             .WithMany(t => t.Assignments)
             .HasForeignKey(a => a.ToolId)
+            .HasConstraintName(ToolForeignKeyName)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(a => a.Machine)
             .WithMany(m => m.Assignments)
             .HasForeignKey(a => a.MachineId)
+            .HasConstraintName(MachineForeignKeyName)
             .OnDelete(DeleteBehavior.Restrict);
 
         // FR-4.3: at most one open assignment per tool. Uniqueness applies only to rows WHERE ReleasedAtUtc IS NULL,
