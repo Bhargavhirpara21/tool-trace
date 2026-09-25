@@ -16,7 +16,10 @@ public class AuditEntry
 
     public AuditAction Action { get; set; }
 
-    /// <summary>JSON object of changed properties: <c>{"Status":{"old":"Draft","new":"Released"}}</c>.</summary>
+    /// <summary>
+    /// JSON of the change: for an update or status change only the changed properties,
+    /// <c>{"Status":{"from":"Draft","to":"Released"}}</c>; for a create or delete the full (non-secret) values.
+    /// </summary>
     public string? ChangesJson { get; set; }
 
     /// <summary>Identity user id of the actor; <c>WellKnownUserIds.System</c> for unattended changes.</summary>
