@@ -19,6 +19,14 @@ if (seedError is not null)
 // 1. Builder: configuration sources (appsettings, user-secrets, environment variables) and the DI container.
 WebApplicationBuilder builder = WebApplication.CreateBuilder(hostArgs);
 
+// ADR-006: the seed command writes accounts with the published demo password, so it runs only where startup seeding
+// runs too (Development, Demo). Refused before the host is built: nothing connects to the database, nothing is written.
+if (isSeedCommand && !SeedEnvironments.AllowsSeeding(builder.Environment))
+{
+    await Console.Error.WriteLineAsync(SeedEnvironments.RefusalMessage(builder.Environment.EnvironmentName));
+    return 3;
+}
+
 // Development: validate DI lifetimes. ValidateScopes throws when a scoped service (the DbContext) is resolved from
 // the root provider or captured by a singleton; ValidateOnBuild checks every registration can be constructed.
 builder.Host.UseDefaultServiceProvider((context, options) =>
@@ -37,7 +45,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 WebApplication app = builder.Build();
 
 // Seed command: apply migrations, seed the chosen dataset, log row counts and exit 0 without starting Kestrel.
-// Runs in any environment: it is a deliberate, explicit invocation (`dotnet ToolTrace.Api.dll seed [--perf]`).
+// Only reached in Development or Demo (checked above); anywhere else the command exits 3 without writing anything.
 if (isSeedCommand)
 {
     await app.Services.MigrateDatabaseAsync(app.Logger);
@@ -63,7 +71,7 @@ catch (OptionsValidationException exception)
 
 // D-06 / ADR-006: in Development and Demo the app migrates its own database at startup.
 // An explicit allow-list — never Demo alone, because local `docker compose up` depends on it too.
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Demo"))
+if (SeedEnvironments.AllowsSeeding(app.Environment))
 {
     await app.Services.MigrateDatabaseAsync(app.Logger);
 
