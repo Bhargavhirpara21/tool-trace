@@ -25,6 +25,20 @@ public sealed class ApiPlatformTests
     }
 
     [Fact]
+    public void Two_handlers_for_the_same_request_fail_the_registration_naming_both()
+    {
+        ServiceCollection services = new();
+
+        // This test assembly holds exactly two handlers, both for DuplicateRequest (below).
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => services.AddHandlersFromAssembly(typeof(ApiPlatformTests).Assembly));
+
+        Assert.Contains("IHandler<DuplicateRequest, String>", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(FirstDuplicateHandler), exception.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(SecondDuplicateHandler), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_registered_handler_resolves_with_its_dependencies()
     {
         await using ServiceProvider provider = new ServiceCollection()
@@ -65,4 +79,16 @@ public sealed class ApiPlatformTests
         Assert.Equal("Tool.AlreadyAssigned", violation.Rule);
         Assert.Equal("The tool is already mounted.", violation.Message);
     }
+}
+
+public sealed record DuplicateRequest;
+
+public sealed class FirstDuplicateHandler : IHandler<DuplicateRequest, string>
+{
+    public Task<string> HandleAsync(DuplicateRequest request, CancellationToken cancellationToken) => Task.FromResult("first");
+}
+
+public sealed class SecondDuplicateHandler : IHandler<DuplicateRequest, string>
+{
+    public Task<string> HandleAsync(DuplicateRequest request, CancellationToken cancellationToken) => Task.FromResult("second");
 }
