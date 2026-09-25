@@ -10,13 +10,14 @@
 
 *Filled in at WP0.3* — once the Dockerfile and `docker-compose.yml` exist, this becomes `git clone` → `docker compose up` → open the API.
 
-Until then, the API runs directly with the .NET 10 SDK:
+Until then, build and test with the .NET 10 SDK alone (the 655 unit tests need no database):
 
 ```bash
 dotnet build
 dotnet test
-dotnet run --project src/ToolTrace.Api     # http://localhost:5080/health/live
 ```
+
+Running the API also needs SQL Server and two user-secrets (a connection string and a JWT signing key). See [docs/as-built.md §2](docs/as-built.md#2-running-the-api-locally). Then `dotnet run --project src/ToolTrace.Api` serves Swagger at http://localhost:5080/swagger.
 
 ## Where to start
 
@@ -25,4 +26,5 @@ dotnet run --project src/ToolTrace.Api     # http://localhost:5080/health/live
 | The full requirements — scope, domain model, gates, risks, budget | [docs/ToolTrace_PRD.md](docs/ToolTrace_PRD.md) |
 | How the project is built, phase by phase | [docs/README.md](docs/README.md) → [docs/phases/](docs/phases/) |
 | What's done and what's next | [docs/progress.md](docs/progress.md) |
+| What the code looks like today | [docs/as-built.md](docs/as-built.md) |
 | Why things were built this way | [docs/adr/](docs/adr/README.md) |
