@@ -28,7 +28,7 @@ public sealed class DemoUsersTests
     [Fact]
     public void Every_user_id_the_demo_dataset_references_is_a_persona()
     {
-        DemoDataset data = DemoDataset.Create();
+        DemoDataset data = DemoDataset.Create(DemoSeedTime.Utc);
         HashSet<string> personaIds = [.. DemoUsers.All.Select(u => u.Id)];
 
         Assert.All(data.Assignments, a => Assert.Contains(a.AssignedByUserId, personaIds));

@@ -28,8 +28,11 @@ public static class PerfDataset
 
     public static string OrderNumber(int n) => $"{OrderNumberPrefix}{n:D5}";
 
-    /// <summary>Perf tool number <paramref name="n"/> (1-based) with 3–6 inspections attached through navigations.</summary>
-    public static Tool CreateTool(int n)
+    /// <summary>
+    /// Perf tool number <paramref name="n"/> (1-based) with 3–6 inspections attached through navigations, measured in
+    /// the weeks before <paramref name="anchorUtc"/> (see <see cref="DemoDataset.AnchorFor"/>).
+    /// </summary>
+    public static Tool CreateTool(int n, DateTime anchorUtc)
     {
         ToolType type = ToolTypes[n % ToolTypes.Length];
         decimal maxWear = type switch
@@ -61,7 +64,7 @@ public static class PerfDataset
         };
 
         int count = 3 + (n % 4);
-        DateTime last = DemoDataset.AnchorUtc.AddDays(-(n % 30)).AddMinutes(n % 600);
+        DateTime last = anchorUtc.AddDays(-(n % 30)).AddMinutes(-(n % 600));
         for (int k = 1; k <= count; k++)
         {
             decimal wear = Math.Round(currentWear * k / count, 3, MidpointRounding.AwayFromZero);
@@ -84,9 +87,11 @@ public static class PerfDataset
     /// started (InProgress, QualityCheck, Completed) run on one of <paramref name="readyMachineIds"/> (Running or
     /// Idle), as the start guard requires. The state is set through <see cref="ProductionOrder.Rehydrate"/>, so every
     /// perf order past Draft carries a transition time, every Cancelled one a (synthetic) reason, and reworked ones
-    /// a rejection note, exactly like an order driven through the state machine.
+    /// a rejection note, exactly like an order driven through the state machine. Due dates run from 20 days before
+    /// <paramref name="anchorUtc"/> to 99 days after it, so only a minority of the open orders is overdue.
     /// </summary>
-    public static ProductionOrder CreateOrder(int n, IReadOnlyList<int> machineIds, IReadOnlyList<int> readyMachineIds)
+    public static ProductionOrder CreateOrder(
+        int n, DateTime anchorUtc, IReadOnlyList<int> machineIds, IReadOnlyList<int> readyMachineIds)
     {
         ArgumentNullException.ThrowIfNull(machineIds);
         ArgumentNullException.ThrowIfNull(readyMachineIds);
@@ -111,7 +116,7 @@ public static class PerfDataset
             Description = $"Performance dataset order {n}",
             Quantity = 1 + (n * 37 % 500),
             Priority = Priorities[n % Priorities.Length],
-            DueDate = DateOnly.FromDateTime(DemoDataset.AnchorUtc).AddDays((n % 120) - 60),
+            DueDate = DateOnly.FromDateTime(anchorUtc).AddDays((n % 120) - 20),
             MachineId = machineId,
         };
 
@@ -120,7 +125,7 @@ public static class PerfDataset
             bool reworked = started && n % 7 == 0;
             order.Rehydrate(
                 status,
-                DemoDataset.AnchorUtc.AddDays(-(n % 45)).AddHours(-(n % 24)),
+                anchorUtc.AddDays(-(n % 45)).AddHours(-(n % 24)),
                 rejectionNote: reworked ? PerfRejectionNote : null,
                 cancellationReason: status == OrderStatus.Cancelled ? PerfCancellationReason : null);
         }

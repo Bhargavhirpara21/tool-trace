@@ -11,7 +11,7 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// assignment history: a tool that has been mounted is only measured while it was in service (never while it
 /// sat in storage), a tool whose last assignment is closed was last measured just before that release, and a
 /// Worn tool's failing inspection is the one that got it withdrawn. No measurement lies after
-/// <see cref="DemoDataset.AnchorUtc"/>.
+/// the dataset's anchor (<see cref="DemoDataset.AnchorUtc"/>).
 /// </summary>
 internal static class DemoInspections
 {
@@ -20,7 +20,8 @@ internal static class DemoInspections
     /// <summary>How long before its release a withdrawn tool was measured for the last time.</summary>
     private static readonly TimeSpan MeasuredBeforeRelease = TimeSpan.FromHours(2);
 
-    public static List<InspectionRecord> Create(IReadOnlyList<Tool> tools, IReadOnlyList<ToolAssignment> assignments)
+    public static List<InspectionRecord> Create(
+        IReadOnlyList<Tool> tools, IReadOnlyList<ToolAssignment> assignments, DateTime anchorUtc)
     {
         List<InspectionRecord> inspections = [];
 
@@ -37,7 +38,7 @@ internal static class DemoInspections
 
             int count = 2 + (i % 4);
             List<ToolAssignment> history = [.. assignments.Where(a => a.Tool == tool).OrderBy(a => a.AssignedAtUtc)];
-            (DateTime last, TimeSpan spacing) = Timeline(i, count, history);
+            (DateTime last, TimeSpan spacing) = Timeline(i, count, history, anchorUtc);
 
             for (int k = 1; k <= count; k++)
             {
@@ -64,10 +65,11 @@ internal static class DemoInspections
     /// Time of the latest inspection and the gap between consecutive ones, so that all <paramref name="count"/>
     /// inspections fit inside the tool's service time.
     /// </summary>
-    private static (DateTime Last, TimeSpan Spacing) Timeline(int index, int count, List<ToolAssignment> history)
+    private static (DateTime Last, TimeSpan Spacing) Timeline(
+        int index, int count, List<ToolAssignment> history, DateTime anchorUtc)
     {
         // A few hours to a day before "now", varied per tool so the demo does not look machine-generated.
-        DateTime recent = DemoDataset.AnchorUtc.AddHours(-(2 + (index % 3 * 8) + (index % 5)));
+        DateTime recent = anchorUtc.AddHours(-(2 + (index % 3 * 8) + (index % 5)));
 
         if (history.Count == 0)
         {

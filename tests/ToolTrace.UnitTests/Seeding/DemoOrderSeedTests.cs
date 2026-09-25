@@ -7,7 +7,7 @@ namespace ToolTrace.UnitTests.Seeding;
 /// <summary>The demo orders reach their states through the state machine, except the one the seed data cannot drive.</summary>
 public class DemoOrderSeedTests
 {
-    private readonly DemoDataset _data = DemoDataset.Create();
+    private readonly DemoDataset _data = DemoDataset.Create(DemoSeedTime.Utc);
 
     private ProductionOrder Order(int n) => _data.Orders.Single(o => o.OrderNumber == $"PO-2026-{n:D4}");
 
@@ -17,7 +17,7 @@ public class DemoOrderSeedTests
         foreach (ProductionOrder order in _data.Orders.Where(o => o.Status != OrderStatus.Draft))
         {
             Assert.NotNull(order.StatusChangedAtUtc);
-            Assert.True(order.StatusChangedAtUtc <= DemoDataset.AnchorUtc, $"{order.OrderNumber} changed after the anchor.");
+            Assert.True(order.StatusChangedAtUtc <= _data.AnchorUtc, $"{order.OrderNumber} changed after the anchor.");
         }
 
         Assert.All(_data.Orders.Where(o => o.Status == OrderStatus.Draft), o => Assert.Null(o.StatusChangedAtUtc));

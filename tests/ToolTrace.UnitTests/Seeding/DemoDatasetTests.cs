@@ -9,7 +9,7 @@ namespace ToolTrace.UnitTests.Seeding;
 
 public class DemoDatasetTests
 {
-    private readonly DemoDataset _data = DemoDataset.Create();
+    private readonly DemoDataset _data = DemoDataset.Create(DemoSeedTime.Utc);
 
     [Fact]
     public void Has_the_documented_demo_scale()
@@ -110,9 +110,9 @@ public class DemoDatasetTests
     [Fact]
     public void No_seeded_timestamp_lies_after_the_anchor()
     {
-        Assert.All(_data.Inspections, i => Assert.True(i.MeasuredAtUtc <= DemoDataset.AnchorUtc,
+        Assert.All(_data.Inspections, i => Assert.True(i.MeasuredAtUtc <= _data.AnchorUtc,
             $"{i.Tool!.ToolNumber} measured at {i.MeasuredAtUtc:O}, after the anchor"));
-        Assert.All(_data.Assignments, a => Assert.True((a.ReleasedAtUtc ?? a.AssignedAtUtc) <= DemoDataset.AnchorUtc,
+        Assert.All(_data.Assignments, a => Assert.True((a.ReleasedAtUtc ?? a.AssignedAtUtc) <= _data.AnchorUtc,
             $"{a.Tool!.ToolNumber} assignment ends after the anchor"));
     }
 
@@ -129,7 +129,7 @@ public class DemoDatasetTests
 
             Assert.True(
                 assignments.Any(a => a.AssignedAtUtc <= inspection.MeasuredAtUtc
-                    && inspection.MeasuredAtUtc <= (a.ReleasedAtUtc ?? DemoDataset.AnchorUtc)),
+                    && inspection.MeasuredAtUtc <= (a.ReleasedAtUtc ?? _data.AnchorUtc)),
                 $"{inspection.Tool!.ToolNumber} measured at {inspection.MeasuredAtUtc:O} while not mounted");
         }
     }
@@ -162,7 +162,7 @@ public class DemoDatasetTests
     [Fact]
     public void Is_deterministic()
     {
-        DemoDataset again = DemoDataset.Create();
+        DemoDataset again = DemoDataset.Create(DemoSeedTime.Utc);
 
         Assert.Equal(_data.Tools.Select(t => (t.ToolNumber, t.CurrentWear, t.Status)), again.Tools.Select(t => (t.ToolNumber, t.CurrentWear, t.Status)));
         Assert.Equal(_data.Orders.Select(o => (o.OrderNumber, o.DueDate, o.Status)), again.Orders.Select(o => (o.OrderNumber, o.DueDate, o.Status)));

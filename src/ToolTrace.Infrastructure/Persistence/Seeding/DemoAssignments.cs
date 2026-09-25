@@ -11,9 +11,10 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// </summary>
 internal static class DemoAssignments
 {
-    public static List<ToolAssignment> Create(IReadOnlyDictionary<string, Tool> tools, IReadOnlyDictionary<string, Machine> machines)
+    public static List<ToolAssignment> Create(
+        IReadOnlyDictionary<string, Tool> tools, IReadOnlyDictionary<string, Machine> machines, DateTime anchorUtc)
     {
-        DateTime t0 = DemoDataset.AnchorUtc;
+        DateTime t0 = anchorUtc;
 
         ToolAssignment Closed(string tool, string machine, int fromDaysAgo, int toDaysAgo, string by) =>
             new()

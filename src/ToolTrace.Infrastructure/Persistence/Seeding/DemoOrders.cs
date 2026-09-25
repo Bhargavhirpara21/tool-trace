@@ -18,9 +18,9 @@ internal static class DemoOrders
     /// </summary>
     public static readonly IReadOnlySet<string> DirectlyAssigned = new HashSet<string> { "PO-2026-0008" };
 
-    public static List<ProductionOrder> Create(IReadOnlyDictionary<string, Machine> machines)
+    public static List<ProductionOrder> Create(IReadOnlyDictionary<string, Machine> machines, DateTime anchorUtc)
     {
-        DateOnly today = DateOnly.FromDateTime(DemoDataset.AnchorUtc);
+        DateOnly today = DateOnly.FromDateTime(anchorUtc);
 
         ProductionOrder Order(int n, string part, string description, int quantity, OrderPriority priority,
             int dueInDays, string? machine, DemoOrderPath path, string cancellationReason = "")
@@ -37,7 +37,7 @@ internal static class DemoOrders
             };
 
             // Work starts about two weeks before the due date, but never later than two days before the anchor.
-            DateTime startUtc = DemoDataset.AnchorUtc.AddDays(Math.Min(dueInDays - 14, -2));
+            DateTime startUtc = anchorUtc.AddDays(Math.Min(dueInDays - 14, -2));
             DemoOrderLifecycle.Drive(order, path with { Direct = DirectlyAssigned.Contains(order.OrderNumber) },
                 cancellationReason, startUtc);
             return order;
