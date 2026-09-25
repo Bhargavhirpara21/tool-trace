@@ -18,9 +18,10 @@ namespace ToolTrace.Infrastructure.Auditing;
 /// </list>
 /// An audited change and its audit rows commit together or not at all. An audited save must run inside a transaction
 /// (<see cref="Persistence.ToolTraceDbContext"/> opens one when the caller has not), and the audit rows are inserted
-/// inside it, so a failed or cancelled audit insert rolls the domain change back as well. The rows are inserted with
-/// SQL rather than a nested save, so EF's retry-safe <c>SaveChanges(acceptAllChangesOnSuccess: false)</c> works too:
-/// the still-pending domain entries are never written twice.
+/// inside it, so a failed or cancelled audit insert rolls the domain change back as well. The rows are saved through a
+/// separate writer context on the same connection and transaction rather than a nested save of this context, so EF's
+/// retry-safe <c>SaveChanges(acceptAllChangesOnSuccess: false)</c> works too: pending domain entries are never written
+/// twice.
 /// Stateless apart from the drafts, which are keyed by context, so one instance serves every context.
 /// </summary>
 public sealed class AuditSaveChangesInterceptor(ICurrentUser currentUser, IClock clock) : SaveChangesInterceptor
