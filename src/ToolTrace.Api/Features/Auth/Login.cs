@@ -23,14 +23,21 @@ public sealed class LoginValidator : AbstractValidator<LoginRequest>
 
 /// <summary>
 /// FR-1.1 / FR-1.4: checks the password with lockout accounting and issues a token pair. An unknown e-mail and a
-/// wrong password get the same answer, so the endpoint does not reveal which accounts exist.
+/// wrong password get the same answer in about the same time, so the endpoint does not reveal which accounts exist.
+/// A locked account is the exception: its 423 necessarily tells that the account exists.
 /// </summary>
 public sealed class LoginHandler(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
+    IPasswordHasher<ApplicationUser> passwordHasher,
     AuthTokenService tokens) : IHandler<LoginRequest, AuthResult>
 {
     public const string InvalidCredentials = "Invalid email or password.";
+
+    private static readonly ApplicationUser NoUser = new("no-user");
+
+    // A hash of a random password, made once by the configured hasher so it costs what a real account's hash costs.
+    private static string? _dummyHash;
 
     public async Task<AuthResult> HandleAsync(LoginRequest request, CancellationToken cancellationToken)
     {
@@ -39,6 +46,10 @@ public sealed class LoginHandler(
         // The system actor is not an account anyone signs in to (it has no password and is locked forever anyway).
         if (user is null || user.Id == WellKnownUserIds.System)
         {
+            // Timing: a known e-mail pays for a PBKDF2 verification (~100 ms), so an unknown one must too; answering in
+            // a few milliseconds would reveal that no account has this e-mail. The result is irrelevant.
+            _dummyHash ??= passwordHasher.HashPassword(NoUser, Guid.NewGuid().ToString());
+            _ = passwordHasher.VerifyHashedPassword(NoUser, _dummyHash, request.Password);
             return AuthResult.Unauthorized(InvalidCredentials);
         }
 
