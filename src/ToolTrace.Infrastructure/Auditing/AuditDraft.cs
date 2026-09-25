@@ -108,9 +108,6 @@ internal sealed class AuditDraft
         };
     }
 
-    /// <summary>Whether the entry still has unsaved changes (the save did not accept them).</summary>
-    public bool IsStillPending => _entry.State is EntityState.Added or EntityState.Modified;
-
     private static string KeyOf(EntityEntry entry)
     {
         IEnumerable<object?> keyValues = entry.Metadata.FindPrimaryKey()?.Properties

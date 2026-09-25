@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using ToolTrace.Domain.Auditing;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Machines;
@@ -49,10 +51,17 @@ public sealed class SqliteAuditDb : IAsyncDisposable
         return db;
     }
 
-    public ToolTraceDbContext CreateContext() => new SqliteToolTraceDbContext(
+    public ToolTraceDbContext CreateContext() => CreateContext(sqlite: null);
+
+    /// <summary>
+    /// A context with extra interceptors (for example one that injects a failure) and optional SQLite options (for
+    /// example a retrying execution strategy). The audit interceptor always runs first.
+    /// </summary>
+    public ToolTraceDbContext CreateContext(
+        Action<SqliteDbContextOptionsBuilder>? sqlite, params IInterceptor[] extraInterceptors) => new SqliteToolTraceDbContext(
         new DbContextOptionsBuilder<ToolTraceDbContext>()
-            .UseSqlite(_connection)
-            .AddInterceptors(Interceptor)
+            .UseSqlite(_connection, sqlite)
+            .AddInterceptors([Interceptor, .. extraInterceptors])
             .Options);
 
     /// <summary>All audit rows, oldest first, read without the interceptor's help.</summary>
