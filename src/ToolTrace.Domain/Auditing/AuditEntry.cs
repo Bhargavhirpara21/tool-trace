@@ -26,4 +26,11 @@ public class AuditEntry
     public required string UserId { get; set; }
 
     public DateTime TimestampUtc { get; set; }
+
+    /// <summary>
+    /// Id of the save that wrote this row: every row of one <c>SaveChanges</c> shares it. After a transient failure
+    /// during commit, the save checks for rows with its id to learn whether it committed before it retries. Null only on
+    /// rows written before the column existed.
+    /// </summary>
+    public Guid? OperationId { get; set; }
 }

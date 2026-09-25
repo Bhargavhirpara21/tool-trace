@@ -250,6 +250,9 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("TimestampUtc")
                         .HasColumnType("datetime2");
 
@@ -259,6 +262,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OperationId");
 
                     b.HasIndex("TimestampUtc");
 
@@ -721,13 +726,15 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .WithMany("Assignments")
                         .HasForeignKey("MachineId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_ToolAssignments_Machines_MachineId");
 
                     b.HasOne("ToolTrace.Domain.Tools.Tool", "Tool")
                         .WithMany("Assignments")
                         .HasForeignKey("ToolId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_ToolAssignments_Tools_ToolId");
 
                     b.Navigation("Machine");
 
@@ -778,7 +785,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .WithMany("Inspections")
                         .HasForeignKey("ToolId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_InspectionRecords_Tools_ToolId");
 
                     b.Navigation("Tool");
                 });
@@ -788,7 +796,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                     b.HasOne("ToolTrace.Domain.Machines.Machine", "Machine")
                         .WithMany("ProductionOrders")
                         .HasForeignKey("MachineId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ProductionOrders_Machines_MachineId");
 
                     b.Navigation("Machine");
                 });
