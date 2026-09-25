@@ -50,6 +50,9 @@ public static class DependencyInjection
 
             options.AddInterceptors(provider.GetRequiredService<AuditSaveChangesInterceptor>());
 
+            // Expected save failures (translated to 409) must not become Error entries quoting user data.
+            options.LogDatabaseFailuresAsDebug();
+
             // Parameter values in the SQL log (Microsoft.EntityFrameworkCore.Database.Command) help to read a query
             // plan, but they are user data: Development only, never Demo, Production or any cloud log (NFR-1/NFR-2).
             if (provider.GetService<IHostEnvironment>()?.IsDevelopment() == true)

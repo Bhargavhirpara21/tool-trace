@@ -47,13 +47,16 @@ public sealed class SqliteAuthHost : IAsyncDisposable
         services.AddApiAuthentication(configuration);
         configure?.Invoke(services);
 
-        // Swap SQL Server for the shared SQLite connection; every other registration stays the production one.
-        DbContextOptions<ToolTraceDbContext> options = new DbContextOptionsBuilder<ToolTraceDbContext>()
-            .UseSqlite(_connection)
-            .Options;
+        // Swap SQL Server for the shared SQLite connection; every other registration stays the production one, and the
+        // context logs through the host's logging with the production failure-logging levels.
         services.RemoveAll<IDbContextOptionsConfiguration<ToolTraceDbContext>>();
         services.RemoveAll<ToolTraceDbContext>();
-        services.AddScoped<ToolTraceDbContext>(_ => new SqliteAuthDbContext(options));
+        services.AddScoped<ToolTraceDbContext>(provider => new SqliteAuthDbContext(
+            new DbContextOptionsBuilder<ToolTraceDbContext>()
+                .UseSqlite(_connection)
+                .UseLoggerFactory(provider.GetRequiredService<ILoggerFactory>())
+                .LogDatabaseFailuresAsDebug()
+                .Options));
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
@@ -69,13 +72,9 @@ public sealed class SqliteAuthHost : IAsyncDisposable
 
         await using AsyncServiceScope scope = host.CreateScope();
         ToolTraceDbContext db = scope.ServiceProvider.GetRequiredService<ToolTraceDbContext>();
-        await db.Database.EnsureCreatedAsync();
-        RoleManager<IdentityRole> roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        foreach (string role in RoleNames.All)
-        {
-            await roles.CreateAsync(new IdentityRole(role));
-        }
 
+        // The roles come with the schema (HasData in IdentityRoleConfiguration), as they do with the migrations.
+        await db.Database.EnsureCreatedAsync();
         return host;
     }
 

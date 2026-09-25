@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Health;
@@ -17,6 +18,7 @@ using ToolTrace.Api.Common.Validation;
 using ToolTrace.Api.Features.Auth;
 using ToolTrace.Domain.Common;
 using ToolTrace.Infrastructure;
+using ToolTrace.UnitTests.Auth;
 
 namespace ToolTrace.UnitTests.Api;
 
@@ -54,6 +56,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
     /// <summary>Signs access tokens with the app's own settings.</summary>
     public AccessTokenFactory Tokens { get; private set; } = null!;
 
+    /// <summary>Everything the app logs (at the host's configured levels).</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
+
     /// <summary>The only ready check. Tests that make it unhealthy must restore it.</summary>
     public StubHealthCheck ReadyCheck { get; } = new();
 
@@ -62,6 +67,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = environmentName });
         builder.WebHost.UseTestServer();
+        builder.Logging.AddProvider(Logs);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Jwt:Issuer"] = Jwt.Issuer,
@@ -86,6 +92,7 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         test.MapGet("/rule", string () =>
             throw new DomainRuleViolationException("Order.InvalidTransition", "Draft cannot move to Completed."));
         test.MapGet("/concurrency", string () => throw new DbUpdateConcurrencyException(SecretMessage));
+        test.MapGet("/save-failure", string () => throw new DbUpdateException(SecretMessage));
         test.MapPost("/body", (TestBody body) => TypedResults.Ok(body));
         test.MapGet("/query/{n:int}", ([AsParameters] TestQuery query) => TypedResults.Ok(query));
         test.MapGet("/operator", () => "operator+").RequireAuthorization(AuthPolicies.Operator);
