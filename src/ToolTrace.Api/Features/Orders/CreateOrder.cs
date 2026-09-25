@@ -13,7 +13,7 @@ namespace ToolTrace.Api.Features.Orders;
 /// <param name="OrderNumber">Unique business key: upper-case letters and digits in dash-separated groups, e.g. <c>PO-2026-0021</c>.</param>
 /// <param name="PartNumber">Drawing / part number.</param>
 /// <param name="Description">Free text; optional.</param>
-/// <param name="Quantity">Pieces to produce; 0 is allowed in Draft, but releasing needs more than 0.</param>
+/// <param name="Quantity">Pieces to produce; required. 0 is allowed in Draft, but releasing needs more than 0.</param>
 /// <param name="Priority">Scheduling priority (default Normal).</param>
 /// <param name="DueDate">Calendar due date, e.g. <c>2026-12-01</c>.</param>
 /// <param name="MachineId">The machine that will run it; optional in Draft, required to release.</param>
@@ -21,7 +21,7 @@ public sealed record CreateOrderRequest(
     string OrderNumber,
     string PartNumber,
     string? Description,
-    int Quantity,
+    int? Quantity,
     OrderPriority? Priority,
     DateOnly? DueDate,
     int? MachineId);
@@ -40,7 +40,7 @@ public sealed class CreateOrderValidator : AbstractValidator<CreateOrderRequest>
             .WithMessage("OrderNumber must be upper-case letters and digits in dash-separated groups, e.g. PO-2026-0021.");
         RuleFor(request => request.PartNumber).NotEmpty().MaximumLength(50);
         RuleFor(request => request.Description).MaximumLength(1000);
-        RuleFor(request => request.Quantity).InclusiveBetween(0, OrderLimits.MaxQuantity);
+        RuleFor(request => request.Quantity).NotNull().InclusiveBetween(0, OrderLimits.MaxQuantity);
         RuleFor(request => request.Priority).IsInEnum();
         RuleFor(request => request.DueDate).NotNull();
         RuleFor(request => request.MachineId).GreaterThan(0);
@@ -70,7 +70,7 @@ public sealed class CreateOrderHandler(ToolTraceDbContext db) : IHandler<CreateO
             OrderNumber = request.OrderNumber,
             PartNumber = request.PartNumber.Trim(),
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-            Quantity = request.Quantity,
+            Quantity = request.Quantity!.Value,
             Priority = request.Priority ?? OrderPriority.Normal,
             DueDate = request.DueDate!.Value,
             MachineId = request.MachineId,
@@ -84,6 +84,11 @@ public sealed class CreateOrderHandler(ToolTraceDbContext db) : IHandler<CreateO
         catch (DbUpdateException exception) when (exception.IsUniqueKeyViolation())
         {
             throw Duplicate(request.OrderNumber);
+        }
+        catch (DbUpdateException exception) when (exception.IsMissingMachineReference())
+        {
+            // The machine was deleted between the lookup and the save: the same 400 the lookup gives, not a 500.
+            return new CreateOrderResult(null, $"Machine {request.MachineId} does not exist.");
         }
 
         OrderResponse created = await db.ProductionOrders.AsNoTracking()

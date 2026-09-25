@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Tools;
 using ToolTrace.Infrastructure.Persistence;
@@ -61,15 +62,17 @@ public static class UpdateToolEndpoint
             .RequireAuthorization(AuthPolicies.Supervisor)
             .WithName("UpdateTool")
             .WithSummary("Replaces a tool's description (Supervisor or Admin).")
-            .WithDescription("ToolNumber, CurrentWear and Status are not editable here; use PATCH for the status.")
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .WithDescription("ToolNumber, CurrentWear and Status are not editable here; use PATCH for the status. " +
+                "409 Concurrency.Conflict when the tool's status changed (e.g. it was assigned) while the request ran.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
-    private static async Task<Results<Ok<ToolResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<ToolResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         UpdateToolRequest request,
         IHandler<UpdateToolCommand, ToolResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new UpdateToolCommand(id, request), cancellationToken) is { } tool
             ? TypedResults.Ok(tool)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Tool", id);
 }

@@ -44,13 +44,59 @@ public abstract class ErrorContractTests<TApp>(TApp app)
         Assert.True(errors.TryGetProperty("Quantity", out _));
     }
 
-    [Fact]
-    public async Task A_malformed_json_body_is_a_400_not_a_500()
+    [Theory]
+    [InlineData("{ not json", "application/json")]
+    [InlineData("", "application/json")]
+    [InlineData(null, null)]
+    [InlineData("[1, 2]", "application/json")]
+    public async Task A_missing_or_malformed_json_body_is_the_same_clean_400_in_every_environment(
+        string? json, string? contentType)
     {
-        using StringContent content = new("{ not json", System.Text.Encoding.UTF8, "application/json");
+        using HttpRequestMessage request = new(HttpMethod.Post, new Uri("/test/body", UriKind.Relative));
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, System.Text.Encoding.UTF8, contentType!);
+        }
+
+        HttpResponseMessage response = await app.Client.SendAsync(request);
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        string? detail = problem.RootElement.GetProperty("detail").GetString();
+        Assert.StartsWith(GlobalExceptionHandler.InvalidBodyDetail, detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("parameter", detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(nameof(PipelineTestApp.TestBody), problem.RootElement.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_json_value_of_the_wrong_type_names_its_path()
+    {
+        using StringContent content = new("""{"name":"x","quantity":"5"}""", System.Text.Encoding.UTF8, "application/json");
         HttpResponseMessage response = await app.Client.PostAsync(new Uri("/test/body", UriKind.Relative), content);
 
-        (await AssertProblemAsync(response, HttpStatusCode.BadRequest)).Dispose();
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal($"{GlobalExceptionHandler.InvalidBodyDetail} The problem is at $.quantity.",
+            problem.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Theory]
+    [InlineData("/test/number?n=abc")]
+    [InlineData("/test/number")]
+    public async Task An_unreadable_query_value_is_the_same_clean_400_in_every_environment(string path)
+    {
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri(path, UriKind.Relative));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(GlobalExceptionHandler.InvalidParameterDetail, problem.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task A_body_that_is_not_json_is_a_415_problem()
+    {
+        using StringContent content = new("name=x", System.Text.Encoding.UTF8, "text/plain");
+        HttpResponseMessage response = await app.Client.PostAsync(new Uri("/test/body", UriKind.Relative), content);
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.UnsupportedMediaType);
+        Assert.Equal(GlobalExceptionHandler.UnsupportedBodyDetail, problem.RootElement.GetProperty("detail").GetString());
     }
 
     [Fact]

@@ -53,4 +53,32 @@ public static class DbUpdateExceptionExtensions
     /// </summary>
     public static bool IsForeignKeyViolation(this DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: ConstraintViolation };
+
+    /// <summary>
+    /// Whether the foreign key <paramref name="constraintName"/> rejected the save. SQL Server names the constraint in
+    /// the message of error 547 ("... conflicted with the FOREIGN KEY constraint \"FK_...\""), the only place the name
+    /// travels. On a save that inserts or updates the referencing row, it means the referenced row does not exist.
+    /// </summary>
+    public static bool IsForeignKeyViolation(this DbUpdateException exception, string constraintName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(constraintName);
+        return exception.InnerException is SqlException { Number: ConstraintViolation } sql
+            && sql.Message.Contains($"\"{constraintName}\"", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Whether a save that writes an assignment or an inspection failed because its tool no longer exists: deleted
+    /// after the handler's lookup found it. The handler answers it like the lookup would have (404).
+    /// </summary>
+    public static bool IsMissingToolReference(this DbUpdateException exception) =>
+        exception.IsForeignKeyViolation(ToolAssignmentConfiguration.ToolForeignKeyName) ||
+        exception.IsForeignKeyViolation(InspectionRecordConfiguration.ToolForeignKeyName);
+
+    /// <summary>
+    /// Whether a save that writes an assignment or an order failed because its machine no longer exists: deleted
+    /// after the handler's lookup found it. The handler answers it like the lookup would have.
+    /// </summary>
+    public static bool IsMissingMachineReference(this DbUpdateException exception) =>
+        exception.IsForeignKeyViolation(ToolAssignmentConfiguration.MachineForeignKeyName) ||
+        exception.IsForeignKeyViolation(ProductionOrderConfiguration.MachineForeignKeyName);
 }

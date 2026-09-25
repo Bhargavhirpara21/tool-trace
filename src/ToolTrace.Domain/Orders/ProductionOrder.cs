@@ -9,20 +9,30 @@ public class ProductionOrder
 {
     public int Id { get; set; }
 
+    // FR-5.1: the editable details are init-only; after construction only UpdateDetails changes them, and only in
+    // Draft. EF Core reads and writes these backing fields directly (found by the _camelCase naming convention).
+    private string _orderNumber = null!;
+    private string _partNumber = null!;
+    private string? _description;
+    private int _quantity;
+    private OrderPriority _priority = OrderPriority.Normal;
+    private DateOnly _dueDate;
+    private int? _machineId;
+
     /// <summary>Business key, unique across all orders — e.g. <c>PO-2026-0001</c>.</summary>
-    public required string OrderNumber { get; set; }
+    public required string OrderNumber { get => _orderNumber; init => _orderNumber = value; }
 
     /// <summary>Drawing / part number of the item being produced.</summary>
-    public required string PartNumber { get; set; }
+    public required string PartNumber { get => _partNumber; init => _partNumber = value; }
 
-    public string? Description { get; set; }
+    public string? Description { get => _description; init => _description = value; }
 
-    public int Quantity { get; set; }
+    public int Quantity { get => _quantity; init => _quantity = value; }
 
-    public OrderPriority Priority { get; set; } = OrderPriority.Normal;
+    public OrderPriority Priority { get => _priority; init => _priority = value; }
 
     /// <summary>Calendar due date; a date, not an instant (FR-5.4 compares it with today).</summary>
-    public DateOnly DueDate { get; set; }
+    public DateOnly DueDate { get => _dueDate; init => _dueDate = value; }
 
     /// <summary>
     /// Changed only by <see cref="Transition"/>; <see cref="Rehydrate"/> is the one explicit escape hatch for seed
@@ -31,9 +41,9 @@ public class ProductionOrder
     public OrderStatus Status { get; private set; } = OrderStatus.Draft;
 
     /// <summary>The machine that runs the order; null until one is chosen (required to release, §5.2).</summary>
-    public int? MachineId { get; set; }
+    public int? MachineId { get => _machineId; init => _machineId = value; }
 
-    public Machine? Machine { get; set; }
+    public Machine? Machine { get; init; }
 
     /// <summary>The note of the most recent QualityCheck rejection; null if the order was never rejected.</summary>
     public string? RejectionNote { get; private set; }
@@ -135,7 +145,39 @@ public class ProductionOrder
         CancellationReason = cancellationReason?.Trim();
     }
 
-    /// <summary>FR-5.1: throws <see cref="OrderRules.NotEditable"/> unless the order is still a Draft.</summary>
+    /// <summary>
+    /// FR-5.1: replaces every editable detail at once; the only way to change them after construction. Throws
+    /// <see cref="DomainRuleViolationException"/> (<see cref="OrderRules.NotEditable"/>) unless the order is still a
+    /// Draft, leaving it untouched. Blank text is trimmed; a blank description is stored as none.
+    /// </summary>
+    /// <exception cref="ArgumentException">The order or part number is blank, or the quantity is negative.</exception>
+    public void UpdateDetails(
+        string orderNumber,
+        string partNumber,
+        string? description,
+        int quantity,
+        OrderPriority priority,
+        DateOnly dueDate,
+        int? machineId)
+    {
+        EnsureEditable();
+        ArgumentException.ThrowIfNullOrWhiteSpace(orderNumber);
+        ArgumentException.ThrowIfNullOrWhiteSpace(partNumber);
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+
+        _orderNumber = orderNumber.Trim();
+        _partNumber = partNumber.Trim();
+        _description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        _quantity = quantity;
+        _priority = priority;
+        _dueDate = dueDate;
+        _machineId = machineId;
+    }
+
+    /// <summary>
+    /// FR-5.1: throws <see cref="OrderRules.NotEditable"/> unless the order is still a Draft. <see cref="UpdateDetails"/>
+    /// always checks it; a caller may check it first to refuse an edit before doing any other work.
+    /// </summary>
     public void EnsureEditable()
     {
         if (Status != OrderStatus.Draft)

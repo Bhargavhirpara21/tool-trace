@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Machines;
 using ToolTrace.Infrastructure.Persistence;
@@ -48,7 +49,16 @@ public sealed class UpdateMachineHandler(ToolTraceDbContext db) : IHandler<Updat
         }
 
         request.Details.ApplyTo(machine);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A machine has no concurrency token, so an UPDATE that matched no row means it was deleted after the
+            // lookup: the same 404 the lookup gives, not a 409 the endpoint never declares.
+            return null;
+        }
 
         int activeToolCount = await db.ToolAssignments
             .CountAsync(a => a.MachineId == machine.Id && a.ReleasedAtUtc == null, cancellationToken);
@@ -65,12 +75,12 @@ public static class UpdateMachineEndpoint
             .WithSummary("Replaces a machine's description and status (Supervisor or Admin).")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<MachineResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<MachineResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         UpdateMachineRequest request,
         IHandler<UpdateMachineCommand, MachineResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new UpdateMachineCommand(id, request), cancellationToken) is { } machine
             ? TypedResults.Ok(machine)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Machine", id);
 }

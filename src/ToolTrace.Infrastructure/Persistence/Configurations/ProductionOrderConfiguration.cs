@@ -9,6 +9,9 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
     /// <summary>Name of the shadow <c>rowversion</c> concurrency token.</summary>
     public const string RowVersionProperty = "RowVersion";
 
+    /// <summary>The foreign key from an order to its machine; SQL Server names it in error 547.</summary>
+    public const string MachineForeignKeyName = "FK_ProductionOrders_Machines_MachineId";
+
     public void Configure(EntityTypeBuilder<ProductionOrder> builder)
     {
         // A reason exists exactly when the order is Cancelled: the cancel transition requires one and nothing else
@@ -40,6 +43,7 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
         builder.HasOne(o => o.Machine)
             .WithMany(m => m.ProductionOrders)
             .HasForeignKey(o => o.MachineId)
+            .HasConstraintName(MachineForeignKeyName)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(o => o.OrderNumber).IsUnique();

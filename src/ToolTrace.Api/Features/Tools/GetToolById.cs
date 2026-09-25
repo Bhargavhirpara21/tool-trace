@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Infrastructure.Persistence;
 
@@ -30,11 +31,11 @@ public static class GetToolByIdEndpoint
             .WithSummary("Returns one tool (any authenticated role).")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Ok<ToolResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Ok<ToolResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         IHandler<GetToolByIdRequest, ToolResponse?> handler,
         CancellationToken cancellationToken) =>
         await handler.HandleAsync(new GetToolByIdRequest(id), cancellationToken) is { } tool
             ? TypedResults.Ok(tool)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Tool", id);
 }

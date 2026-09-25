@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Api.Features.Tools;
 using ToolTrace.Domain.Inspections;
@@ -61,7 +62,16 @@ public sealed class LogInspectionHandler(ToolTraceDbContext db, TimeProvider clo
             MeasuredAtUtc = clock.GetUtcNow().UtcDateTime,
         };
         db.InspectionRecords.Add(inspection);
-        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsMissingToolReference())
+        {
+            // The tool was deleted between the lookup and the save: the same 404 the lookup gives, not a 500.
+            return null;
+        }
 
         return InspectionResponse.From(inspection);
     }
@@ -77,7 +87,7 @@ public static class LogInspectionEndpoint
                 "clock. 400 when a value is missing or out of range, 404 when the tool does not exist.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static async Task<Results<Created<InspectionResponse>, NotFound>> HandleAsync(
+    private static async Task<Results<Created<InspectionResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         LogInspectionRequest request,
         ClaimsPrincipal user,
@@ -90,6 +100,6 @@ public static class LogInspectionEndpoint
         // No single-inspection resource exists (history is read as a list), so the 201 carries no Location.
         return await handler.HandleAsync(command, cancellationToken) is { } inspection
             ? TypedResults.Created((string?)null, inspection)
-            : TypedResults.NotFound();
+            : NotFoundProblem.For("Tool", id);
     }
 }

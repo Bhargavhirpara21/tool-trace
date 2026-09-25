@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Orders;
@@ -53,8 +54,10 @@ public sealed class UpdateOrderValidator : AbstractValidator<UpdateOrderRequest>
 }
 
 /// <summary>
-/// FR-5.1: full edit, but only in Draft. <see cref="ProductionOrder.EnsureEditable"/> refuses any other state with
-/// 409 <c>Order.NotEditable</c>. The order's rowversion makes a concurrent release between the read and the save fail
+/// FR-5.1: full edit, but only in Draft. The rule lives in the domain: <see cref="ProductionOrder.UpdateDetails"/> is
+/// the only way to change the details and refuses any other state with 409 <c>Order.NotEditable</c>; the handler checks
+/// it first too (<see cref="ProductionOrder.EnsureEditable"/>), so a non-Draft order is refused before any lookup.
+/// The order's rowversion makes a concurrent release between the read and the save fail
 /// with 409 <c>Concurrency.Conflict</c> instead of editing a no-longer-Draft order.
 /// </summary>
 public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateOrderCommand, UpdateOrderResult>
@@ -81,14 +84,15 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
             return new UpdateOrderResult(null, NotFound: false, $"Machine {machineId} does not exist.");
         }
 
-        order.OrderNumber = changes.OrderNumber ?? order.OrderNumber;
-        order.PartNumber = changes.PartNumber?.Trim() ?? order.PartNumber;
-        order.Description = changes.Description is null ? order.Description
-            : string.IsNullOrWhiteSpace(changes.Description) ? null : changes.Description.Trim();
-        order.Quantity = changes.Quantity ?? order.Quantity;
-        order.Priority = changes.Priority ?? order.Priority;
-        order.DueDate = changes.DueDate ?? order.DueDate;
-        order.MachineId = changes.MachineId ?? order.MachineId;
+        // An omitted field keeps its value; a blank description clears it (the domain stores blank as none).
+        order.UpdateDetails(
+            changes.OrderNumber ?? order.OrderNumber,
+            changes.PartNumber ?? order.PartNumber,
+            changes.Description ?? order.Description,
+            changes.Quantity ?? order.Quantity,
+            changes.Priority ?? order.Priority,
+            changes.DueDate ?? order.DueDate,
+            changes.MachineId ?? order.MachineId);
 
         try
         {
@@ -97,6 +101,11 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
         catch (DbUpdateException exception) when (exception.IsUniqueKeyViolation())
         {
             throw Duplicate(order.OrderNumber);
+        }
+        catch (DbUpdateException exception) when (exception.IsMissingMachineReference())
+        {
+            // The machine was deleted between the lookup and the save: the same 400 the lookup gives, not a 500.
+            return new UpdateOrderResult(null, NotFound: false, $"Machine {order.MachineId} does not exist.");
         }
 
         OrderResponse updated = await db.ProductionOrders.AsNoTracking()
@@ -122,7 +131,7 @@ public static class UpdateOrderEndpoint
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
-    private static async Task<Results<Ok<OrderResponse>, NotFound, ValidationProblem>> HandleAsync(
+    private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         int id,
         UpdateOrderRequest request,
         IHandler<UpdateOrderCommand, UpdateOrderResult> handler,
@@ -132,7 +141,7 @@ public static class UpdateOrderEndpoint
 
         if (result.NotFound)
         {
-            return TypedResults.NotFound();
+            return NotFoundProblem.For("Order", id);
         }
 
         return result.Order is { } order
