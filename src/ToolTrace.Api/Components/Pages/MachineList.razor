@@ -1,0 +1,161 @@
+@page "/machines"
+@using ToolTrace.Api.Features.Machines
+@inject UiDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+<PageTitle>Machines · ToolTrace</PageTitle>
+
+<h1>Machines</h1>
+
+<form class="filters" method="get" action="machines" @onsubmit="Apply" @onsubmit:preventDefault>
+    <label>
+        Search
+        <input type="search" name="q" maxlength="100" placeholder="Name or number" @bind="_search" />
+    </label>
+    <label>
+        Type
+        <select name="type" @bind="_type" @bind:after="Apply">
+            <option value="">All types</option>
+            @foreach (MachineType type in Enum.GetValues<MachineType>())
+            {
+                <option value="@type">@Labels.Of(type)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Status
+        <select name="status" @bind="_status" @bind:after="Apply">
+            <option value="">All statuses</option>
+            @foreach (MachineStatus status in Enum.GetValues<MachineStatus>())
+            {
+                <option value="@status">@Labels.Of(status)</option>
+            }
+        </select>
+    </label>
+    <button type="submit" class="btn btn-primary" disabled="@(!RendererInfo.IsInteractive)">Search</button>
+    @if (_request is { Search: not null } or { Type: not null } or { Status: not null })
+    {
+        <a class="btn" href="machines">Clear filters</a>
+    }
+</form>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+else if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr>
+                    <SortHeader Column="machineNumber" Title="Number" Sort="@_request?.Sort" DefaultSort="@MachineSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="name" Title="Name" Sort="@_request?.Sort" DefaultSort="@MachineSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="type" Title="Type" Sort="@_request?.Sort" DefaultSort="@MachineSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="status" Title="Status" Sort="@_request?.Sort" DefaultSort="@MachineSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="location" Title="Location" Sort="@_request?.Sort" DefaultSort="@MachineSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <th class="num">Tools mounted</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (MachineResponse machine in Data.Page.Items)
+                {
+                    <tr @key="machine.Id">
+                        <td><a href="machines/@machine.Id">@machine.MachineNumber</a></td>
+                        <td>@machine.Name</td>
+                        <td>@Labels.Of(machine.Type)</td>
+                        <td><StatusBadge Value="machine.Status" /></td>
+                        <td>@machine.Location</td>
+                        <td class="num">@machine.ActiveToolCount</td>
+                    </tr>
+                }
+                @if (Data.Page.Items.Count == 0)
+                {
+                    <tr><td colspan="6" class="muted">No machine matches.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <Pager Page="Data.Page.Page" TotalPages="Data.Page.TotalPages" TotalCount="Data.Page.TotalCount" Noun="machine"
+           Address="@Navigation.Uri" />
+}
+
+@code {
+    private ListMachinesRequest? _request;
+    private string _search = "";
+    private string _type = "";
+    private string _status = "";
+    private string? _error;
+    private bool _first = true;
+    private int _version;
+
+    public sealed record MachineListData(ListMachinesRequest Request, PagedResult<MachineResponse> Page);
+
+    [PersistentState]
+    public MachineListData? Data { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? SearchQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "type")]
+    private string? TypeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")]
+    private string? StatusQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? SortQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _request = new ListMachinesRequest(
+            QueryValues.Page(PageQuery),
+            PageSize: null,
+            QueryValues.Sort(SortQuery, MachineSorts.Map),
+            QueryValues.Choice<MachineType>(TypeQuery),
+            QueryValues.Choice<MachineStatus>(StatusQuery),
+            QueryValues.Text(SearchQuery, 100));
+        _search = _request.Search ?? "";
+        _type = _request.Type?.ToString() ?? "";
+        _status = _request.Status?.ToString() ?? "";
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Request == _request;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync(_request);
+        }
+    }
+
+    private async Task LoadAsync(ListMachinesRequest request)
+    {
+        int version = ++_version;
+        UiResult<PagedResult<MachineResponse>> result =
+            await Dispatcher.SendAsync<ListMachinesRequest, PagedResult<MachineResponse>>(request);
+        if (version != _version)
+        {
+            return; // a newer filter is on its way
+        }
+
+        _error = result.Error;
+        Data = result.Value is { } page ? new MachineListData(request, page) : null;
+    }
+
+    private void Apply() =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters("machines", new Dictionary<string, object?>
+        {
+            ["q"] = QueryValues.Text(_search, 100),
+            ["type"] = QueryValues.Text(_type, 20),
+            ["status"] = QueryValues.Text(_status, 20),
+            ["sort"] = _request?.Sort,
+        }));
+}

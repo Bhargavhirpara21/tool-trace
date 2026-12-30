@@ -1,0 +1,39 @@
+@inherits LayoutComponentBase
+
+<header class="topbar">
+    <a class="brand" href="">
+        <span class="brand-mark" aria-hidden="true"></span>ToolTrace
+    </a>
+
+    <NavMenu />
+
+    <div class="account">
+        <AuthorizeView>
+            <Authorized>
+                <span class="account-name">
+                    @context.User.Identity?.Name
+                    <span class="account-role">@string.Join(", ", context.User.GetRoles())</span>
+                </span>
+                <form method="post" action="account/logout">
+                    <AntiforgeryToken />
+                    <button type="submit" class="btn btn-small">Sign out</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <a class="btn btn-small" href="login">Sign in</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</header>
+
+<main class="content">
+    @Body
+</main>
+
+<Toasts />
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong on this page.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss" title="Dismiss">×</span>
+</div>

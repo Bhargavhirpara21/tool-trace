@@ -1,0 +1,450 @@
+@page "/tools/{Id:int}"
+@using ToolTrace.Api.Common.Paging
+@using ToolTrace.Api.Features.Assignments
+@using ToolTrace.Api.Features.Auth
+@using ToolTrace.Api.Features.Inspections
+@using ToolTrace.Api.Features.Machines
+@using ToolTrace.Api.Features.Tools
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+@inject ToastService Notify
+@inject NavigationManager Navigation
+
+<PageTitle>@(Data?.Tool?.ToolNumber ?? "Tool") · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="tools">← All tools</a></p>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Data.Tool is not { } tool)
+{
+    <h1>Tool not found</h1>
+    <p>There is no tool with this id. It may have been deleted.</p>
+}
+else
+{
+    <div class="title-row">
+        <h1>@tool.ToolNumber</h1>
+        <StatusBadge Value="tool.Status" />
+        <AuthorizeView Policy="@AuthPolicies.Admin">
+            <a class="title-link" href="audit?entityType=Tool&entityId=@tool.Id">Change history</a>
+        </AuthorizeView>
+    </div>
+    <p class="lead">@tool.Name</p>
+
+    <div class="grid">
+        <section class="card">
+            <h2>Properties</h2>
+            <dl class="facts">
+                <dt>Type</dt>
+                <dd>@Labels.Of(tool.Type)</dd>
+                <dt>Diameter</dt>
+                <dd>@Labels.Diameter(tool.DiameterMm) mm</dd>
+                <dt>Coating</dt>
+                <dd>@(tool.Coating ?? "None")</dd>
+                <dt>Storage bin</dt>
+                <dd>@tool.StorageBin</dd>
+                <dt>Wear</dt>
+                <dd><WearMeter Wear="tool.CurrentWear" Limit="tool.MaxWearLimit" /></dd>
+            </dl>
+        </section>
+
+        <section class="card">
+            <h2>Assignment</h2>
+            @if (Data.Assignment is { } current)
+            {
+                <p>
+                    On <a href="machines/@current.MachineId">@current.MachineNumber</a>
+                    since @Labels.Time(current.AssignedAtUtc), mounted by @NameOf(current.AssignedByUserId).
+                </p>
+                <button type="button" class="btn" disabled="@Blocked" @onclick="ReleaseAsync">Release from machine</button>
+            }
+            else if (tool.Status == ToolStatus.Available)
+            {
+                <form class="stack" @onsubmit="AssignAsync" @onsubmit:preventDefault>
+                    <label>
+                        Machine
+                        <select @bind="_machineId">
+                            <option value="">Choose a machine</option>
+                            @foreach (MachineResponse machine in Data.Machines)
+                            {
+                                <option value="@machine.Id">@machine.MachineNumber · @machine.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary" disabled="@(Blocked || _machineId is null)">
+                        Mount tool
+                    </button>
+                </form>
+            }
+            else
+            {
+                <p class="muted">Not mounted. A tool that is @Labels.Of(tool.Status).ToLowerInvariant() cannot be assigned.</p>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Log an inspection</h2>
+            @if (tool.Status == ToolStatus.Retired)
+            {
+                <p class="muted">A retired tool is not inspected any more.</p>
+            }
+            else
+            {
+                <form class="stack" @onsubmit="LogInspectionAsync" @onsubmit:preventDefault>
+                    <label>
+                        Measured wear (mm)
+                        <input type="number" step="0.001" min="0" max="@ToolDetailsRules.MaxMillimetres" required @bind="_wear" />
+                    </label>
+                    <label>
+                        Result
+                        <select @bind="_result" required>
+                            <option value="">Choose a result</option>
+                            <option value="passed">Passed</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                    </label>
+                    <label>
+                        Notes
+                        <textarea rows="2" maxlength="2000" @bind="_notes"></textarea>
+                    </label>
+                    <button type="submit" class="btn btn-primary" disabled="@Blocked">Record inspection</button>
+                </form>
+            }
+        </section>
+
+        <AuthorizeView Policy="@AuthPolicies.Supervisor">
+            <section class="card">
+                <h2>Supervisor actions</h2>
+                <div class="actions">
+                    @foreach (ToolStatus target in AllowedStatuses(tool))
+                    {
+                        <button @key="target" type="button" class="btn" disabled="@Blocked" @onclick="() => ChangeStatusAsync(target)">
+                            Mark as @Labels.Of(target).ToLowerInvariant()
+                        </button>
+                    }
+                </div>
+
+                @if (tool.HasActiveAssignment)
+                {
+                    <p class="muted">Release the tool before retiring or deleting it.</p>
+                }
+                else if (!_confirmDelete)
+                {
+                    <p><button type="button" class="btn btn-danger" disabled="@Blocked" @onclick="() => _confirmDelete = true">Delete tool…</button></p>
+                }
+                else
+                {
+                    <p>Delete @tool.ToolNumber? It leaves the inventory; its history is kept.</p>
+                    <div class="actions">
+                        <button type="button" class="btn btn-danger" disabled="@Blocked" @onclick="DeleteAsync">Yes, delete</button>
+                        <button type="button" class="btn" @onclick="() => _confirmDelete = false">Keep it</button>
+                    </div>
+                }
+            </section>
+        </AuthorizeView>
+    </div>
+
+    <section class="card table-card">
+        <h2>Inspection history</h2>
+        <table>
+            <thead>
+                <tr><th>When</th><th class="num">Wear (mm)</th><th>Result</th><th>Inspector</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+                @foreach (InspectionResponse inspection in Data.Inspections?.Items ?? [])
+                {
+                    <tr @key="inspection.Id">
+                        <td class="nowrap">@Labels.Time(inspection.MeasuredAtUtc)</td>
+                        <td class="num">@Labels.Millimetres(inspection.MeasuredWear)</td>
+                        <td>
+                            <span class="badge @(inspection.Passed ? "badge-passed" : "badge-failed")">
+                                @(inspection.Passed ? "Passed" : "Failed")
+                            </span>
+                        </td>
+                        <td>@NameOf(inspection.MeasuredByUserId)</td>
+                        <td>@inspection.Notes</td>
+                    </tr>
+                }
+                @if (Data.Inspections is { TotalCount: 0 })
+                {
+                    <tr><td colspan="5" class="muted">No inspection yet.</td></tr>
+                }
+            </tbody>
+        </table>
+        @if (Data.Inspections is { } inspections)
+        {
+            <Pager Page="inspections.Page" TotalPages="inspections.TotalPages" TotalCount="inspections.TotalCount"
+                   Noun="inspection" Address="@Navigation.Uri" />
+        }
+    </section>
+
+    <section class="card table-card">
+        <h2>Assignment history</h2>
+        <table>
+            <thead>
+                <tr><th>Machine</th><th>Mounted</th><th>Released</th><th>Mounted by</th></tr>
+            </thead>
+            <tbody>
+                @foreach (AssignmentResponse assignment in Data.History?.Items ?? [])
+                {
+                    <tr @key="assignment.Id">
+                        <td><a href="machines/@assignment.MachineId">@assignment.MachineNumber</a></td>
+                        <td class="nowrap">@Labels.Time(assignment.AssignedAtUtc)</td>
+                        <td class="nowrap">@(assignment.ReleasedAtUtc is { } released ? Labels.Time(released) : "Still mounted")</td>
+                        <td>@NameOf(assignment.AssignedByUserId)</td>
+                    </tr>
+                }
+                @if (Data.History is { TotalCount: 0 })
+                {
+                    <tr><td colspan="4" class="muted">Never mounted.</td></tr>
+                }
+            </tbody>
+        </table>
+        @if (Data.History is { } history)
+        {
+            <Pager Page="history.Page" TotalPages="history.TotalPages" TotalCount="history.TotalCount"
+                   Noun="assignment" Parameter="history" Address="@Navigation.Uri" />
+        }
+    </section>
+}
+
+@code {
+    private const int HistoryPageSize = 10;
+
+    private PageKey? _key;
+    private string? _error;
+    private bool _first = true;
+    private bool _busy;
+    private bool _confirmDelete;
+    private int _version;
+    private int? _machineId;
+    private decimal? _wear;
+    // Text, not bool?: Blazor renders a boolean value attribute as present or absent, so a select bound to one loses the
+    // choice on the next render.
+    private string _result = "";
+    private string? _notes;
+
+    public sealed record PageKey(int ToolId, int InspectionPage, int HistoryPage);
+
+    public sealed record ToolPageData(
+        PageKey Key,
+        ToolResponse? Tool,
+        AssignmentResponse? Assignment,
+        PagedResult<InspectionResponse>? Inspections,
+        PagedResult<AssignmentResponse>? History,
+        IReadOnlyList<MachineResponse> Machines,
+        IReadOnlyDictionary<string, string> Users);
+
+    [PersistentState]
+    public ToolPageData? Data { get; set; }
+
+    [Parameter]
+    public int Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "history")]
+    private string? HistoryQuery { get; set; }
+
+    private bool Blocked => _busy || !RendererInfo.IsInteractive;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        PageKey key = new(Id, QueryValues.Page(PageQuery), QueryValues.Page(HistoryQuery));
+        if (_key is not null && _key.ToolId != Id)
+        {
+            (Data, _machineId, _wear, _result, _notes, _confirmDelete) = (null, null, null, "", null, false);
+        }
+
+        _key = key;
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Key == key;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        int version = ++_version;
+        PageKey key = _key!;
+
+        UiResult<ToolResponse?> found = await Dispatcher.SendAsync<GetToolByIdRequest, ToolResponse?>(new(key.ToolId));
+        if (found.Value is not { } tool)
+        {
+            if (version == _version)
+            {
+                _error = found.Error;
+                Data = found.Succeeded
+                    ? new ToolPageData(key, null, null, null, null, [], new Dictionary<string, string>())
+                    : null;
+            }
+
+            return;
+        }
+
+        UiResult<GetCurrentAssignmentResult> current =
+            await Dispatcher.SendAsync<GetCurrentAssignmentRequest, GetCurrentAssignmentResult>(new(tool.Id));
+        UiResult<PagedResult<InspectionResponse>?> inspections =
+            await Dispatcher.SendAsync<ListToolInspectionsRequest, PagedResult<InspectionResponse>?>(
+                new(tool.Id, key.InspectionPage, HistoryPageSize, null));
+        UiResult<PagedResult<AssignmentResponse>?> history =
+            await Dispatcher.SendAsync<ListToolAssignmentsRequest, PagedResult<AssignmentResponse>?>(
+                new(tool.Id, key.HistoryPage, HistoryPageSize, null));
+
+        IReadOnlyList<MachineResponse> machines = [];
+        if (tool.Status == ToolStatus.Available)
+        {
+            UiResult<PagedResult<MachineResponse>> all =
+                await Dispatcher.SendAsync<ListMachinesRequest, PagedResult<MachineResponse>>(
+                    new(1, Paging.MaxPageSize, null, null, null, null));
+            machines = [.. (all.Value?.Items ?? []).Where(machine => machine.Status != MachineStatus.Maintenance)];
+        }
+
+        List<string> userIds =
+        [
+            .. (inspections.Value?.Items ?? []).Select(inspection => inspection.MeasuredByUserId),
+            .. (history.Value?.Items ?? []).Select(assignment => assignment.AssignedByUserId),
+        ];
+        if (current.Value?.Assignment is { } mounted)
+        {
+            userIds.Add(mounted.AssignedByUserId);
+        }
+
+        UiResult<IReadOnlyDictionary<string, string>> users =
+            await Dispatcher.SendAsync<GetUserNamesRequest, IReadOnlyDictionary<string, string>>(new(userIds));
+
+        if (version != _version)
+        {
+            return;
+        }
+
+        _error = current.Error ?? inspections.Error ?? history.Error ?? users.Error;
+        Data = new ToolPageData(
+            key,
+            tool,
+            current.Value?.Assignment,
+            inspections.Value,
+            history.Value,
+            machines,
+            users.Value ?? new Dictionary<string, string>());
+    }
+
+    private string NameOf(string userId) =>
+        userId == WellKnownUserIds.System ? "System" : Data?.Users.GetValueOrDefault(userId) ?? "a removed account";
+
+    // Which moves exist is the domain's answer, so the page offers what the API would accept.
+    private static IEnumerable<ToolStatus> AllowedStatuses(ToolResponse tool)
+    {
+        Tool model = new() { ToolNumber = tool.ToolNumber, Name = tool.Name, StorageBin = tool.StorageBin, Status = tool.Status };
+        return Enum.GetValues<ToolStatus>()
+            .Where(target => target != tool.Status && model.CanTransitionTo(target, tool.HasActiveAssignment));
+    }
+
+    /// <summary>One action at a time, followed by a fresh read, also after a refusal: the page may be out of date.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task ReleaseAsync() => RunAsync(async () =>
+        Notify.Report(
+            await Dispatcher.SendAsync<ReleaseToolRequest, AssignmentResponse?>(new(Id)), "Tool released."));
+
+    private Task AssignAsync() => RunAsync(async () =>
+    {
+        if (_machineId is not { } machineId)
+        {
+            return;
+        }
+
+        string userId = (await Dispatcher.UserAsync()).GetUserId();
+        UiResult<AssignToolResult> result = await Dispatcher.SendAsync<AssignToolCommand, AssignToolResult>(
+            new(Id, machineId, userId), input: new AssignToolRequest(machineId));
+        if (result.Value is { Assignment: null } missing)
+        {
+            Notify.Error(missing.NotFoundDetail ?? ToastService.Gone);
+        }
+        else if (Notify.Report(result, "Tool mounted."))
+        {
+            _machineId = null;
+        }
+    });
+
+    private Task LogInspectionAsync() => RunAsync(async () =>
+    {
+        string userId = (await Dispatcher.UserAsync()).GetUserId();
+        bool? passed = _result switch { "passed" => true, "failed" => false, _ => null };
+        UiResult<LogInspectionResponse?> result = await Dispatcher.SendAsync<LogInspectionCommand, LogInspectionResponse?>(
+            new(Id, _wear.GetValueOrDefault(), passed.GetValueOrDefault(), _notes, userId),
+            input: new LogInspectionRequest(_wear, passed, _notes));
+
+        string success = result.Value?.ToolStatus == ToolStatus.Worn
+            ? "Inspection recorded. The tool is at its wear limit and marked as worn."
+            : "Inspection recorded.";
+        if (Notify.Report(result, success))
+        {
+            (_wear, _result, _notes) = (null, "", null);
+        }
+    });
+
+    private Task ChangeStatusAsync(ToolStatus target) => RunAsync(async () =>
+        Notify.Report(
+            await Dispatcher.SendAsync<ChangeToolStatusCommand, ToolResponse?>(
+                new(Id, target), AuthPolicies.Supervisor, new ChangeToolStatusRequest(target)),
+            $"Status changed to {Labels.Of(target).ToLowerInvariant()}."));
+
+    private async Task DeleteAsync()
+    {
+        if (_busy || Data?.Tool is not { } tool)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            string userId = (await Dispatcher.UserAsync()).GetUserId();
+            UiResult<bool> result = await Dispatcher.SendAsync<DeleteToolRequest, bool>(
+                new(tool.Id, userId), AuthPolicies.Supervisor);
+            if (Notify.Report(result, $"Tool {tool.ToolNumber} deleted."))
+            {
+                Navigation.NavigateTo("tools");
+            }
+            else
+            {
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            (_busy, _confirmDelete) = (false, false);
+        }
+    }
+}

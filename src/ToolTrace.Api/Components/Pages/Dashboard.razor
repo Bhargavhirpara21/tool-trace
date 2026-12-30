@@ -1,0 +1,94 @@
+@page "/"
+@using ToolTrace.Api.Features.Dashboard
+@inject UiDispatcher Dispatcher
+
+<PageTitle>Dashboard · ToolTrace</PageTitle>
+
+<h1>Dashboard</h1>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+else if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="kpis">
+        <section class="card">
+            <h2>Tools</h2>
+            <p class="kpi">@Data.Tools.Values.Sum()</p>
+            <ul class="counts">
+                @foreach (ToolStatus status in Enum.GetValues<ToolStatus>())
+                {
+                    <li>
+                        <a href="tools?status=@status"><StatusBadge Value="status" /></a>
+                        <span>@Data.Tools.GetValueOrDefault(status)</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="card">
+            <h2>Machines running</h2>
+            <p class="kpi">
+                @Data.Machines.GetValueOrDefault(MachineStatus.Running)
+                <small>of @Data.Machines.Values.Sum()</small>
+            </p>
+            <ul class="counts">
+                @foreach (MachineStatus status in Enum.GetValues<MachineStatus>())
+                {
+                    <li>
+                        <a href="machines?status=@status"><StatusBadge Value="status" /></a>
+                        <span>@Data.Machines.GetValueOrDefault(status)</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="card">
+            <h2>Open orders</h2>
+            <p class="kpi">
+                @Data.Orders.Where(pair => !OrderStateMachine.TerminalStates.Contains(pair.Key)).Sum(pair => pair.Value)
+            </p>
+            <ul class="counts">
+                @foreach (OrderStatus status in Enum.GetValues<OrderStatus>())
+                {
+                    <li>
+                        <a href="orders"><StatusBadge Value="status" /></a>
+                        <span>@Data.Orders.GetValueOrDefault(status)</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="card @(Data.OverdueOrders > 0 ? "card-warning" : "")">
+            <h2>Overdue orders</h2>
+            <p class="kpi">@Data.OverdueOrders</p>
+            <p class="muted">Released or in progress, and past the due date.</p>
+            <p><a href="orders">Open the orders board</a></p>
+        </section>
+    </div>
+}
+
+@code {
+    private string? _error;
+
+    [PersistentState]
+    public DashboardResponse? Data { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Already there when the page was prerendered a moment ago.
+        if (Data is not null)
+        {
+            return;
+        }
+
+        UiResult<DashboardResponse> result = await Dispatcher.SendAsync<GetDashboardRequest, DashboardResponse>(new());
+        Data = result.Value;
+        _error = result.Error;
+    }
+}

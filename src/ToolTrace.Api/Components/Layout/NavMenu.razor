@@ -1,0 +1,12 @@
+<nav class="nav" aria-label="Main">
+    <AuthorizeView>
+        <NavLink href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+        <NavLink href="tools">Tools</NavLink>
+        <NavLink href="machines">Machines</NavLink>
+        <NavLink href="orders">Orders</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="@AuthPolicies.Admin">
+        <NavLink href="audit">Audit log</NavLink>
+    </AuthorizeView>
+    <NavLink href="status">Status</NavLink>
+</nav>

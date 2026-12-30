@@ -1,0 +1,285 @@
+@page "/machines/{Id:int}"
+@using ToolTrace.Api.Common.Concurrency
+@using ToolTrace.Api.Features.Assignments
+@using ToolTrace.Api.Features.Auth
+@using ToolTrace.Api.Features.Machines
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+@inject ToastService Notify
+@inject NavigationManager Navigation
+
+<PageTitle>@(Data?.Machine?.MachineNumber ?? "Machine") · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="machines">← All machines</a></p>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Data.Machine is not { } machine)
+{
+    <h1>Machine not found</h1>
+    <p>There is no machine with this id.</p>
+}
+else
+{
+    <div class="title-row">
+        <h1>@machine.MachineNumber</h1>
+        <StatusBadge Value="machine.Status" />
+        <AuthorizeView Policy="@AuthPolicies.Admin">
+            <a class="title-link" href="audit?entityType=Machine&entityId=@machine.Id">Change history</a>
+        </AuthorizeView>
+    </div>
+    <p class="lead">@machine.Name · @Labels.Of(machine.Type) · @machine.Location</p>
+
+    <AuthorizeView Policy="@AuthPolicies.Supervisor">
+        <section class="card">
+            <h2>Change status</h2>
+            <form class="filters" @onsubmit="ChangeStatusAsync" @onsubmit:preventDefault>
+                <label>
+                    New status
+                    <select @bind="_status">
+                        <option value="">Choose a status</option>
+                        @foreach (MachineStatus status in Enum.GetValues<MachineStatus>().Where(status => status != machine.Status))
+                        {
+                            <option @key="status" value="@status">@Labels.Of(status)</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit" class="btn btn-primary" disabled="@(Blocked || _status is null)">Change</button>
+            </form>
+        </section>
+    </AuthorizeView>
+
+    <section class="card table-card">
+        <h2>Mounted tools</h2>
+        <table>
+            <thead>
+                <tr><th>Tool</th><th>Name</th><th>Wear</th><th>Status</th><th>Since</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (MountedToolResponse tool in machine.Tools)
+                {
+                    <tr @key="tool.ToolId">
+                        <td><a href="tools/@tool.ToolId">@tool.ToolNumber</a></td>
+                        <td>@tool.Name</td>
+                        <td><WearMeter Wear="tool.CurrentWear" Limit="tool.MaxWearLimit" /></td>
+                        <td><StatusBadge Value="tool.Status" /></td>
+                        <td class="nowrap">@Labels.Time(tool.AssignedAtUtc)</td>
+                        <td>
+                            <button type="button" class="btn btn-small" disabled="@Blocked" @onclick="() => ReleaseAsync(tool)">
+                                Release
+                            </button>
+                        </td>
+                    </tr>
+                }
+                @if (machine.Tools.Count == 0)
+                {
+                    <tr><td colspan="6" class="muted">No tool is mounted.</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card table-card">
+        <h2>Orders on this machine</h2>
+        <table>
+            <thead>
+                <tr><th>Order</th><th>Part</th><th>Status</th><th>Priority</th><th>Due</th></tr>
+            </thead>
+            <tbody>
+                @foreach (MachineOrderResponse order in machine.ActiveOrders)
+                {
+                    <tr @key="order.Id">
+                        <td><a href="orders">@order.OrderNumber</a></td>
+                        <td>@order.PartNumber</td>
+                        <td><StatusBadge Value="order.Status" /></td>
+                        <td><StatusBadge Value="order.Priority" /></td>
+                        <td class="nowrap">
+                            @Labels.Date(order.DueDate)
+                            @if (order.IsOverdue)
+                            {
+                                <span class="badge badge-overdue">Overdue</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (machine.ActiveOrders.Count == 0)
+                {
+                    <tr><td colspan="5" class="muted">No order is running or waiting here.</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card table-card">
+        <h2>Tool history</h2>
+        <table>
+            <thead>
+                <tr><th>Tool</th><th>Mounted</th><th>Released</th><th>Mounted by</th></tr>
+            </thead>
+            <tbody>
+                @foreach (AssignmentResponse assignment in Data.History?.Items ?? [])
+                {
+                    <tr @key="assignment.Id">
+                        <td>
+                            @if (assignment.IsToolDeleted)
+                            {
+                                <span>@assignment.ToolNumber <span class="muted">(deleted)</span></span>
+                            }
+                            else
+                            {
+                                <a href="tools/@assignment.ToolId">@assignment.ToolNumber</a>
+                            }
+                        </td>
+                        <td class="nowrap">@Labels.Time(assignment.AssignedAtUtc)</td>
+                        <td class="nowrap">@(assignment.ReleasedAtUtc is { } released ? Labels.Time(released) : "Still mounted")</td>
+                        <td>@NameOf(assignment.AssignedByUserId)</td>
+                    </tr>
+                }
+                @if (Data.History is { TotalCount: 0 })
+                {
+                    <tr><td colspan="4" class="muted">No tool has been mounted yet.</td></tr>
+                }
+            </tbody>
+        </table>
+        @if (Data.History is { } history)
+        {
+            <Pager Page="history.Page" TotalPages="history.TotalPages" TotalCount="history.TotalCount"
+                   Noun="assignment" Address="@Navigation.Uri" />
+        }
+    </section>
+}
+
+@code {
+    private PageKey? _key;
+    private string? _error;
+    private bool _first = true;
+    private bool _busy;
+    private int _version;
+    private MachineStatus? _status;
+
+    public sealed record PageKey(int MachineId, int HistoryPage);
+
+    public sealed record MachinePageData(
+        PageKey Key,
+        MachineDetailResponse? Machine,
+        PagedResult<AssignmentResponse>? History,
+        IReadOnlyDictionary<string, string> Users);
+
+    [PersistentState]
+    public MachinePageData? Data { get; set; }
+
+    [Parameter]
+    public int Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    private bool Blocked => _busy || !RendererInfo.IsInteractive;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        PageKey key = new(Id, QueryValues.Page(PageQuery));
+        if (_key is not null && _key.MachineId != Id)
+        {
+            (Data, _status) = (null, null);
+        }
+
+        _key = key;
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Key == key;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        int version = ++_version;
+        PageKey key = _key!;
+
+        UiResult<MachineDetailResponse?> found =
+            await Dispatcher.SendAsync<GetMachineByIdRequest, MachineDetailResponse?>(new(key.MachineId));
+        if (found.Value is not { } machine)
+        {
+            if (version == _version)
+            {
+                _error = found.Error;
+                Data = found.Succeeded
+                    ? new MachinePageData(key, null, null, new Dictionary<string, string>())
+                    : null;
+            }
+
+            return;
+        }
+
+        UiResult<PagedResult<AssignmentResponse>?> history =
+            await Dispatcher.SendAsync<ListMachineAssignmentsRequest, PagedResult<AssignmentResponse>?>(
+                new(machine.Id, key.HistoryPage, 10, null));
+        UiResult<IReadOnlyDictionary<string, string>> users =
+            await Dispatcher.SendAsync<GetUserNamesRequest, IReadOnlyDictionary<string, string>>(
+                new([.. (history.Value?.Items ?? []).Select(assignment => assignment.AssignedByUserId)]));
+
+        if (version != _version)
+        {
+            return;
+        }
+
+        _error = history.Error ?? users.Error;
+        Data = new MachinePageData(key, machine, history.Value, users.Value ?? new Dictionary<string, string>());
+    }
+
+    private string NameOf(string userId) =>
+        userId == WellKnownUserIds.System ? "System" : Data?.Users.GetValueOrDefault(userId) ?? "a removed account";
+
+    /// <summary>One action at a time, followed by a fresh read, also after a refusal: the page may be out of date.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task ReleaseAsync(MountedToolResponse tool) => RunAsync(async () =>
+        Notify.Report(
+            await Dispatcher.SendAsync<ReleaseToolRequest, AssignmentResponse?>(new(tool.ToolId)),
+            $"{tool.ToolNumber} released."));
+
+    // The same update as PUT /api/v1/machines/{id}, with the version this page read, so it cannot overwrite a newer one.
+    private Task ChangeStatusAsync() => RunAsync(async () =>
+    {
+        if (_status is not { } status || Data?.Machine is not { } machine)
+        {
+            return;
+        }
+
+        UpdateMachineRequest details = new(machine.Name, machine.Type, status, machine.Location);
+        UiResult<MachineResponse?> result = await Dispatcher.SendAsync<UpdateMachineCommand, MachineResponse?>(
+            new(machine.Id, details, VersionPrecondition.Of(machine.Version)), AuthPolicies.Supervisor, details);
+        if (Notify.Report(result, $"Status changed to {Labels.Of(status).ToLowerInvariant()}."))
+        {
+            _status = null;
+        }
+    });
+}

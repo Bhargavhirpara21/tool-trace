@@ -1,0 +1,8 @@
+@inject NavigationManager Navigation
+
+@code {
+    // Only a circuit gets here (a first request is redirected by the cookie scheme), e.g. after the session ended.
+    protected override void OnInitialized() =>
+        Navigation.NavigateTo(
+            $"login?returnUrl={Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri))}", forceLoad: true);
+}

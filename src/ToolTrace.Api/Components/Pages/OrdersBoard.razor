@@ -1,0 +1,190 @@
+@page "/orders"
+@using System.Security.Claims
+@using ToolTrace.Api.Features.Orders
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+@inject ToastService Notify
+
+<PageTitle>Orders · ToolTrace</PageTitle>
+
+<h1>Orders</h1>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="board">
+        @foreach (OrderColumn column in Data.Columns)
+        {
+            <section class="column" aria-label="@Labels.Of(column.Status)">
+                <header class="column-head">
+                    <h2>@Labels.Of(column.Status)</h2>
+                    <span class="count">@column.Total</span>
+                </header>
+
+                @foreach (OrderCard card in column.Cards)
+                {
+                    <article class="order @(card.IsOverdue ? "order-overdue" : "")" @key="card.Id">
+                        <div class="order-head">
+                            <strong>@card.OrderNumber</strong>
+                            <StatusBadge Value="card.Priority" />
+                        </div>
+                        <div>@card.PartNumber · @card.Quantity pcs</div>
+                        @if (card.Description is not null)
+                        {
+                            <div class="muted">@card.Description</div>
+                        }
+                        <div class="order-meta">
+                            <span>Due @Labels.Date(card.DueDate)</span>
+                            @if (card.IsOverdue)
+                            {
+                                <span class="badge badge-overdue">Overdue</span>
+                            }
+                            <span>@(card.MachineNumber ?? "No machine")</span>
+                        </div>
+                        @if (card.Note is not null)
+                        {
+                            <p class="note">@card.Note</p>
+                        }
+
+                        @if (_asking is { } asking && asking.OrderId == card.Id)
+                        {
+                            <form class="stack" @onsubmit="() => FireAsync(asking.OrderId, asking.Trigger, _reason)"
+                                  @onsubmit:preventDefault>
+                                <label>
+                                    @(asking.Trigger == OrderTrigger.Reject ? "Rejection note" : "Cancellation reason")
+                                    <textarea rows="2" maxlength="@OrderLimits.MaxReasonLength" required @bind="_reason"></textarea>
+                                </label>
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-small btn-danger" disabled="@Blocked">
+                                        @Verb(asking.Trigger)
+                                    </button>
+                                    <button type="button" class="btn btn-small" @onclick="() => _asking = null">Back</button>
+                                </div>
+                            </form>
+                        }
+                        else if (card.Transitions.Count > 0)
+                        {
+                            <div class="actions">
+                                @foreach (AvailableTransition move in card.Transitions)
+                                {
+                                    <button @key="move.Trigger" type="button"
+                                            class="btn btn-small @(move.NeedsReason ? "btn-danger" : "btn-primary")"
+                                            disabled="@(Blocked || move.BlockedBecause is not null)"
+                                            @onclick="() => ChooseAsync(card.Id, move)">
+                                        @Verb(move.Trigger)
+                                    </button>
+                                }
+                            </div>
+                            @foreach (AvailableTransition move in card.Transitions.Where(move => move.BlockedBecause is not null))
+                            {
+                                <p class="hint">@Verb(move.Trigger) needs @move.BlockedBecause.</p>
+                            }
+                        }
+                    </article>
+                }
+
+                @if (column.Total > column.Cards.Count)
+                {
+                    <p class="muted">@(column.Total - column.Cards.Count) more not shown.</p>
+                }
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private string? _error;
+    private bool _busy;
+    private (int OrderId, OrderTrigger Trigger)? _asking;
+    private string? _reason;
+
+    [PersistentState]
+    public OrderBoard? Data { get; set; }
+
+    private bool Blocked => _busy || !RendererInfo.IsInteractive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Already there when the page was prerendered a moment ago.
+        if (Data is null)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        ClaimsPrincipal user = await Dispatcher.UserAsync();
+        UiResult<OrderBoard> result =
+            await Dispatcher.SendAsync<GetOrderBoardRequest, OrderBoard>(new(user.GetRoles()));
+        (Data, _error) = (result.Value, result.Error);
+    }
+
+    private static string Verb(OrderTrigger trigger) =>
+        trigger == OrderTrigger.Cancel ? "Cancel order" : trigger.ToString();
+
+    private Task ChooseAsync(int orderId, AvailableTransition move)
+    {
+        if (!move.NeedsReason)
+        {
+            return FireAsync(orderId, move.Trigger, null);
+        }
+
+        (_asking, _reason) = ((orderId, move.Trigger), null);
+        return Task.CompletedTask;
+    }
+
+    private async Task FireAsync(int orderId, OrderTrigger trigger, string? reason)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            ClaimsPrincipal user = await Dispatcher.UserAsync();
+
+            // The same policy the endpoint of this trigger requires, read from the state machine's table.
+            string policy = OrderStateMachine.Transitions.First(t => t.Trigger == trigger)
+                .AllowedRoles.Contains(RoleNames.Operator)
+                    ? AuthPolicies.Operator
+                    : AuthPolicies.Supervisor;
+
+            // Reject and cancel have a request body, which is what gets validated.
+            object? body = trigger switch
+            {
+                OrderTrigger.Reject => new RejectOrderRequest(reason),
+                OrderTrigger.Cancel => new CancelOrderRequest(reason),
+                _ => null,
+            };
+
+            UiResult<OrderResponse?> result = await Dispatcher.SendAsync<TransitionOrderCommand, OrderResponse?>(
+                new(orderId, trigger, user.GetRoles(), reason), policy, body);
+
+            string success = result.Value is { } order
+                ? $"{order.OrderNumber} is now {Labels.Of(order.Status).ToLowerInvariant()}."
+                : "";
+            if (Notify.Report(result, success))
+            {
+                _asking = null;
+            }
+
+            // Also after a refusal: someone else may have moved the order.
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

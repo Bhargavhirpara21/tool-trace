@@ -1,0 +1,42 @@
+@inject NavigationManager Navigation
+
+<th aria-sort="@(!IsActive ? null : IsDescending ? "descending" : "ascending")" class="@Class">
+    <a class="sort" href="@Link">
+        @Title<span class="sort-arrow" aria-hidden="true">@(!IsActive ? "" : IsDescending ? " ▼" : " ▲")</span>
+    </a>
+</th>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Column { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    /// <summary>The sort in the address, or null for the list's default.</summary>
+    [Parameter]
+    public string? Sort { get; set; }
+
+    [Parameter, EditorRequired]
+    public string DefaultSort { get; set; } = "";
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    // Given by the parent so that the link is rebuilt whenever the address changes, e.g. after a new filter.
+    [Parameter, EditorRequired]
+    public string Address { get; set; } = "";
+
+    private string Current => string.IsNullOrEmpty(Sort) ? DefaultSort : Sort;
+
+    private bool IsActive => string.Equals(Current.TrimStart('-'), Column, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsDescending => Current.StartsWith('-');
+
+    // A new order starts on the first page again.
+    private string Link => Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+    {
+        ["sort"] = IsActive && !IsDescending ? "-" + Column : Column,
+        ["page"] = null,
+    });
+}

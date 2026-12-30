@@ -1,5 +1,6 @@
 using ToolTrace.Api.Common.Health;
 using ToolTrace.Api.Common.OpenApi;
+using ToolTrace.Api.Ui;
 
 namespace ToolTrace.Api.Common;
 
@@ -9,13 +10,27 @@ public static class ApiPipeline
     /// The request pipeline and every endpoint, in one place. Program.cs and the pipeline tests both call this, so
     /// the tests exercise the real middleware order: registration order IS execution order.
     /// </summary>
-    public static WebApplication UseApiPipeline(this WebApplication app)
+    /// <param name="app">The built application.</param>
+    /// <param name="withUi">
+    /// Whether to serve the Blazor pages as well; needs <see cref="UiSetup.AddToolTraceUi"/>. Without them <c>/</c> only
+    /// says which application this is.
+    /// </param>
+    public static WebApplication UseApiPipeline(this WebApplication app, bool withUi = false)
     {
         // Outermost, so it catches whatever any later middleware or endpoint throws: exception -> ProblemDetails.
         app.UseExceptionHandler();
 
         // Bodyless error responses (a 404 for an unknown route, a 405, a binding-failure 400) become ProblemDetails.
         app.UseStatusCodePages();
+
+        // A browser at an unknown address gets the not-found page instead.
+        if (withUi)
+        {
+            app.UseWhen(
+                context => !context.Request.Path.StartsWithSegments("/api")
+                    && !context.Request.Path.StartsWithSegments("/health"),
+                pages => pages.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+        }
 
         // FR-10.1: Swagger UI and the OpenAPI document, deliberately also in the public Demo.
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Demo"))
@@ -38,7 +53,14 @@ public static class ApiPipeline
         app.MapHealthEndpoints();
         app.MapApiEndpoints();
 
-        app.MapGet("/", () => "ToolTrace API").ExcludeFromDescription();
+        if (withUi)
+        {
+            app.MapToolTraceUi();
+        }
+        else
+        {
+            app.MapGet("/", () => "ToolTrace API").ExcludeFromDescription();
+        }
 
         return app;
     }

@@ -1,0 +1,30 @@
+@* Shown by Blazor when the connection to the server drops. The element ids and class names are Blazor's contract. *@
+<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
+
+<dialog id="components-reconnect-modal" data-nosnippet>
+    <div class="components-reconnect-container">
+        <div class="components-rejoining-animation" aria-hidden="true"></div>
+        <p class="components-reconnect-first-attempt-visible">
+            Reconnecting to the server…
+        </p>
+        <p class="components-reconnect-repeated-attempt-visible">
+            No luck yet. Trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
+        </p>
+        <p class="components-reconnect-failed-visible">
+            The connection is lost.<br />Retry, or reload the page.
+        </p>
+        <button id="components-reconnect-button" class="btn btn-primary components-reconnect-failed-visible">
+            Retry
+        </button>
+        <p class="components-pause-visible">
+            The server paused this session.
+        </p>
+        <p class="components-resume-failed-visible">
+            The session could not be resumed.<br />Retry, or reload the page.
+        </p>
+        <button id="components-resume-button"
+                class="btn btn-primary components-pause-visible components-resume-failed-visible">
+            Resume
+        </button>
+    </div>
+</dialog>

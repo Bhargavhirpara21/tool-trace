@@ -1,0 +1,83 @@
+@page "/status"
+@attribute [AllowAnonymous]
+@using Microsoft.Extensions.Diagnostics.HealthChecks
+@using ToolTrace.Api.Common.Health
+@inject HealthCheckService Health
+@inject TimeProvider Clock
+
+<PageTitle>Status · ToolTrace</PageTitle>
+
+<h1>System status</h1>
+
+@if (Data is null)
+{
+    <p class="muted">Checking…</p>
+}
+else
+{
+    <section class="card table-card">
+        <h2>Overall <StatusBadge Value="Data.Status" /></h2>
+        <table>
+            <thead>
+                <tr><th>Check</th><th>Result</th><th class="num">Time (ms)</th></tr>
+            </thead>
+            <tbody>
+                @foreach (CheckResult check in Data.Checks)
+                {
+                    <tr @key="check.Name">
+                        <td>@check.Name</td>
+                        <td><StatusBadge Value="check.Status" /></td>
+                        <td class="num">@check.Milliseconds</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <p class="muted">Checked at @Labels.Time(Data.CheckedAtUtc).</p>
+}
+
+<p>
+    <button type="button" class="btn" disabled="@(_checking || !RendererInfo.IsInteractive)" @onclick="CheckAsync">
+        Check again
+    </button>
+</p>
+<p class="muted">For tools: <a href="health/live">/health/live</a> and <a href="health/ready">/health/ready</a>.</p>
+
+@code {
+    private bool _checking;
+
+    public sealed record CheckResult(string Name, string Status, long Milliseconds);
+
+    public sealed record StatusData(string Status, DateTime CheckedAtUtc, IReadOnlyList<CheckResult> Checks);
+
+    [PersistentState]
+    public StatusData? Data { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Already there when the page was prerendered a moment ago.
+        if (Data is null)
+        {
+            await CheckAsync();
+        }
+    }
+
+    // The same checks as /health/ready. The answer names no server, database or error text: this page is public.
+    private async Task CheckAsync()
+    {
+        _checking = true;
+        try
+        {
+            HealthReport report = await Health.CheckHealthAsync(check => check.Tags.Contains(HealthEndpoints.ReadyTag));
+            Data = new StatusData(
+                report.Status.ToString(),
+                Clock.GetUtcNow().UtcDateTime,
+                [.. report.Entries.Select(entry => new CheckResult(
+                    entry.Key, entry.Value.Status.ToString(), (long)entry.Value.Duration.TotalMilliseconds))]);
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+}

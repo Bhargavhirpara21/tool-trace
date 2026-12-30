@@ -1,0 +1,93 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout EmptyLayout
+@using ToolTrace.Infrastructure.Persistence.Seeding
+@inject IHostEnvironment Environment
+@inject IConfiguration Configuration
+
+<PageTitle>Sign in · ToolTrace</PageTitle>
+
+<main class="login">
+    <section class="card">
+        <h1><span class="brand-mark" aria-hidden="true"></span>ToolTrace</h1>
+        <p class="muted">Cutting tools, machines and production orders, with every change on record.</p>
+
+        @if (Message is { } message)
+        {
+            <p class="alert" role="alert">@message</p>
+        }
+
+        <form class="stack" method="post" action="account/login">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <label>E-mail <input type="email" name="email" autocomplete="username" maxlength="256" required /></label>
+            <label>Password <input type="password" name="password" autocomplete="current-password" required /></label>
+            <button type="submit" class="btn btn-primary">Sign in</button>
+        </form>
+    </section>
+
+    @if (_accounts.Count > 0)
+    {
+        <section class="card">
+            <h2>Demo accounts</h2>
+            <p class="muted">One click signs you in. The password of each is <code>@DemoUsers.Password</code>.</p>
+            <ul class="accounts">
+                @foreach (DemoUser account in _accounts)
+                {
+                    <li>
+                        <span>
+                            <strong>@account.Role</strong>
+                            <span class="muted">@account.Email</span>
+                        </span>
+                        <form method="post" action="account/login">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                            <input type="hidden" name="email" value="@account.Email" />
+                            <input type="hidden" name="password" value="@DemoUsers.Password" />
+                            <button type="submit" class="btn">Sign in as @account.Role</button>
+                        </form>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <p class="muted"><a href="status">System status</a></p>
+</main>
+
+@code {
+    private IReadOnlyList<DemoUser> _accounts = [];
+
+    [SupplyParameterFromQuery(Name = "error")]
+    private string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    // The code in the address picks a fixed sentence; nothing from the address is shown.
+    private string? Message => Error switch
+    {
+        "invalid" => "Wrong e-mail or password.",
+        "locked" => "Too many wrong passwords. This account is locked for a few minutes.",
+        "expired" => "The sign-in form had expired. Please try again.",
+        "busy" => "Too many sign-in attempts from your address. Wait a minute and try again.",
+        _ => null,
+    };
+
+    protected override void OnInitialized()
+    {
+        // FR-1.3: the published demo accounts, only where they are seeded (ADR-006).
+        if (!SeedEnvironments.AllowsSeeding(Environment))
+        {
+            return;
+        }
+
+        // The Admin is listed only when its password is the published one.
+        _accounts =
+        [
+            .. DemoUsers.All.Where(account => DemoUsers.InitialPassword(
+                account, Environment.IsDevelopment(), Configuration[IdentitySeeder.AdminPasswordKey]) == DemoUsers.Password),
+        ];
+    }
+}
