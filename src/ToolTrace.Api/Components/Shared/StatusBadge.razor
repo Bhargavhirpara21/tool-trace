@@ -1,0 +1,6 @@
+<span class="badge badge-@Value.ToString()?.ToLowerInvariant()">@Labels.Of(Value)</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public object Value { get; set; } = default!;
+}

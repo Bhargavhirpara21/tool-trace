@@ -1,0 +1,58 @@
+@implements IDisposable
+@inject ToastService Service
+
+<div class="toasts">
+    @foreach (Item item in _items)
+    {
+        <div @key="item.Id" class="toast @(item.Toast.IsError ? "toast-error" : "toast-success")"
+             role="@(item.Toast.IsError ? "alert" : "status")">
+            <span>@item.Toast.Text</span>
+            <button type="button" class="toast-close" aria-label="Dismiss" @onclick="() => _items.Remove(item)">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    private const int Most = 4;
+
+    private readonly List<Item> _items = [];
+    private readonly CancellationTokenSource _disposed = new();
+    private int _lastId;
+
+    private sealed record Item(int Id, Toast Toast);
+
+    protected override void OnInitialized() => Service.Shown += Show;
+
+    private void Show(Toast toast) => _ = InvokeAsync(() => ShowAsync(toast));
+
+    private async Task ShowAsync(Toast toast)
+    {
+        Item item = new(++_lastId, toast);
+        _items.Add(item);
+        if (_items.Count > Most)
+        {
+            _items.RemoveAt(0);
+        }
+
+        StateHasChanged();
+        try
+        {
+            // A refusal explains a rule, so it stays long enough to be read.
+            await Task.Delay(TimeSpan.FromSeconds(toast.IsError ? 10 : 5), _disposed.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _items.Remove(item);
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Service.Shown -= Show;
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

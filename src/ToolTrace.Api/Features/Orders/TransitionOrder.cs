@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Machines;
@@ -43,7 +44,8 @@ public sealed record TransitionOrderCommand(
 /// on one order both pass the in-memory check, but the order's rowversion lets only the first UPDATE match; the
 /// second gets 409 <c>Concurrency.Conflict</c>. Returns null when the order does not exist.
 /// </summary>
-public sealed class TransitionOrderHandler(ToolTraceDbContext db, IClock clock)
+public sealed partial class TransitionOrderHandler(
+    ToolTraceDbContext db, IClock clock, ILogger<TransitionOrderHandler> logger)
     : IHandler<TransitionOrderCommand, OrderResponse?>
 {
     public async Task<OrderResponse?> HandleAsync(TransitionOrderCommand request, CancellationToken cancellationToken)
@@ -58,11 +60,19 @@ public sealed class TransitionOrderHandler(ToolTraceDbContext db, IClock clock)
             ? await db.Machines.SingleOrDefaultAsync(m => m.Id == machineId, cancellationToken)
             : null;
 
-        order.Transition(
-            request.Trigger,
-            request.ActorRoles,
-            new TransitionContext { MachineStatus = machine?.Status, Reason = request.Reason },
-            clock);
+        try
+        {
+            order.Transition(
+                request.Trigger,
+                request.ActorRoles,
+                new TransitionContext { MachineStatus = machine?.Status, Reason = request.Reason },
+                clock);
+        }
+        catch (DomainRuleViolationException violation)
+        {
+            LogRejected(request.Trigger, order.Id, order.Status, violation.Rule);
+            throw;
+        }
 
         if (machine is not null)
         {
@@ -78,4 +88,9 @@ public sealed class TransitionOrderHandler(ToolTraceDbContext db, IClock clock)
             .Select(OrderResponse.ProjectionAsOf(clock.Today()))
             .SingleAsync(cancellationToken);
     }
+
+    // Named properties, so "every refused transition of order 412" is a query on the log (NFR-2).
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Transition {Trigger} rejected for order {OrderId} in state {Status}: {Rule}")]
+    private partial void LogRejected(OrderTrigger trigger, int orderId, OrderStatus status, string rule);
 }

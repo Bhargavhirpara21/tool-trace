@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using ToolTrace.Api.Ui;
 
 namespace ToolTrace.Api.Common.RateLimiting;
 
@@ -80,6 +81,14 @@ public static class AuthRateLimiting
         http.RequestServices.GetRequiredService<ILoggerFactory>()
             .CreateLogger(typeof(AuthRateLimiting))
             .LogWarning("Rate limit reached on {Path}", http.Request.Path);
+
+        // The sign-in form is a page: send the browser back to it with a message, not a JSON problem.
+        if (http.Request.Path.StartsWithSegments(AccountEndpoints.Path))
+        {
+            http.Response.StatusCode = StatusCodes.Status303SeeOther;
+            http.Response.Headers.Location = "/login?error=busy";
+            return;
+        }
 
         await http.RequestServices.GetRequiredService<IProblemDetailsService>().TryWriteAsync(new ProblemDetailsContext
         {

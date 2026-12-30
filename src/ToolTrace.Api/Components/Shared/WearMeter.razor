@@ -1,0 +1,21 @@
+<span class="wear @Level" title="@($"{Percent}% of the wear limit")">
+    <span class="wear-bar" aria-hidden="true"><span style="width: @(Math.Min(Percent, 100))%"></span></span>
+    <span class="wear-text">@Labels.Millimetres(Wear) / @Labels.Millimetres(Limit) mm</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public decimal Wear { get; set; }
+
+    [Parameter, EditorRequired]
+    public decimal Limit { get; set; }
+
+    private int Percent => Limit > 0 ? (int)(Wear / Limit * 100) : 0;
+
+    private string Level => Percent switch
+    {
+        >= 100 => "wear-over",
+        >= 75 => "wear-high",
+        _ => "wear-ok",
+    };
+}

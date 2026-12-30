@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Features.Orders;
 using ToolTrace.Domain.Common;
@@ -34,7 +35,7 @@ public sealed class OrderHandlerTests
     private async Task<OrderResponse?> FireAsync(int id, OrderTrigger trigger, string role, string? reason = null)
     {
         await using ToolTraceDbContext db = _db.CreateContext();
-        return await new TransitionOrderHandler(db, new FixedClock())
+        return await new TransitionOrderHandler(db, new FixedClock(), NullLogger<TransitionOrderHandler>.Instance)
             .HandleAsync(new TransitionOrderCommand(id, trigger, [role], reason), CancellationToken.None);
     }
 

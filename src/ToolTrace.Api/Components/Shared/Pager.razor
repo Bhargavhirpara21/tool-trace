@@ -1,0 +1,46 @@
+@inject NavigationManager Navigation
+
+<nav class="pager" aria-label="Pages">
+    <span class="muted">@TotalCount @(TotalCount == 1 ? Noun : Plural ?? Noun + "s")</span>
+    @if (TotalPages > 1 || Page > 1)
+    {
+        <span class="pager-links">
+            @if (Page > 1)
+            {
+                <a class="btn btn-small" href="@Link(Math.Max(1, Math.Min(Page - 1, TotalPages)))">Previous</a>
+            }
+            <span>Page @Page of @Math.Max(1, TotalPages)</span>
+            @if (Page < TotalPages)
+            {
+                <a class="btn btn-small" href="@Link(Page + 1)">Next</a>
+            }
+        </span>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public int Page { get; set; }
+
+    [Parameter, EditorRequired]
+    public int TotalPages { get; set; }
+
+    [Parameter, EditorRequired]
+    public int TotalCount { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Noun { get; set; } = "";
+
+    [Parameter]
+    public string? Plural { get; set; }
+
+    /// <summary>The query parameter that holds this list's page number.</summary>
+    [Parameter]
+    public string Parameter { get; set; } = "page";
+
+    // Given by the parent so that the links are rebuilt whenever the address changes, e.g. after a new filter.
+    [Parameter, EditorRequired]
+    public string Address { get; set; } = "";
+
+    private string Link(int page) => Navigation.GetUriWithQueryParameter(Parameter, page);
+}

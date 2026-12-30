@@ -74,6 +74,28 @@ public class ProductionOrder
         || order.Status == OrderStatus.QualityCheck;
 
     /// <summary>
+    /// The moves <paramref name="actorRoles"/> may make from the current state, each with the guard that still blocks
+    /// it, from the same table and guards <see cref="Transition"/> enforces. A note or reason is given later, so it
+    /// never blocks here.
+    /// </summary>
+    /// <param name="actorRoles">The roles of whoever would fire them.</param>
+    /// <param name="machineStatus">Status of the order's machine, or null when it has none.</param>
+    public IReadOnlyList<AvailableTransition> AvailableTransitions(
+        IReadOnlyCollection<string> actorRoles, MachineStatus? machineStatus)
+    {
+        ArgumentNullException.ThrowIfNull(actorRoles);
+        TransitionContext context = new() { MachineStatus = machineStatus, Reason = "given when fired" };
+
+        return [.. OrderStateMachine.Transitions
+            .Where(t => t.From == Status && actorRoles.Any(role => t.AllowedRoles.Contains(role, StringComparer.Ordinal)))
+            .Select(t => new AvailableTransition(
+                t.Trigger,
+                t.To,
+                FailedGuard(t.Trigger, context)?.Requirement,
+                t.Trigger is OrderTrigger.Reject or OrderTrigger.Cancel))];
+    }
+
+    /// <summary>
     /// FR-5.2: fires <paramref name="trigger"/> through the <see cref="OrderStateMachine"/> table. Checks, in order:
     /// the move exists from the current state, one of <paramref name="actorRoles"/> may make it, and its guards hold.
     /// Any failure throws <see cref="DomainRuleViolationException"/> naming the rule, the current state and the
@@ -102,7 +124,11 @@ public class ProductionOrder
                 $"{string.Join(" or ", transition.AllowedRoles)}, but the actor has {held}.");
         }
 
-        CheckGuards(trigger, name, context);
+        if (FailedGuard(trigger, context) is { } guard)
+        {
+            throw new DomainRuleViolationException(guard.Rule,
+                $"Order {OrderNumber} is in state {Status}; '{name}' requires {guard.Requirement}.");
+        }
 
         switch (trigger)
         {
@@ -204,9 +230,8 @@ public class ProductionOrder
         }
     }
 
-    private void CheckGuards(OrderTrigger trigger, string name, TransitionContext context)
-    {
-        (string Rule, string Requirement)? failed = trigger switch
+    private (string Rule, string Requirement)? FailedGuard(OrderTrigger trigger, TransitionContext context) =>
+        trigger switch
         {
             OrderTrigger.Release when MachineId is null && Machine is null =>
                 (OrderRules.MachineRequired, "an assigned machine"),
@@ -221,13 +246,6 @@ public class ProductionOrder
                 (OrderRules.CancellationReasonRequired, "a cancellation reason"),
             _ => null,
         };
-
-        if (failed is { } guard)
-        {
-            throw new DomainRuleViolationException(guard.Rule,
-                $"Order {OrderNumber} is in state {Status}; '{name}' requires {guard.Requirement}.");
-        }
-    }
 
     private string InvalidTransitionMessage(OrderTrigger trigger)
     {

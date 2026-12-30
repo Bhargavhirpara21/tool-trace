@@ -1,0 +1,165 @@
+@page "/tools"
+@using ToolTrace.Api.Features.Tools
+@inject UiDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+<PageTitle>Tools · ToolTrace</PageTitle>
+
+<h1>Tools</h1>
+
+<form class="filters" method="get" action="tools" @onsubmit="Apply" @onsubmit:preventDefault>
+    <label>
+        Search
+        <input type="search" name="q" maxlength="100" placeholder="Name or number" @bind="_search" />
+    </label>
+    <label>
+        Type
+        <select name="type" @bind="_type" @bind:after="Apply">
+            <option value="">All types</option>
+            @foreach (ToolType type in Enum.GetValues<ToolType>())
+            {
+                <option value="@type">@Labels.Of(type)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Status
+        <select name="status" @bind="_status" @bind:after="Apply">
+            <option value="">All statuses</option>
+            @foreach (ToolStatus status in Enum.GetValues<ToolStatus>())
+            {
+                <option value="@status">@Labels.Of(status)</option>
+            }
+        </select>
+    </label>
+    <button type="submit" class="btn btn-primary" disabled="@(!RendererInfo.IsInteractive)">Search</button>
+    @if (_request is { Search: not null } or { Type: not null } or { Status: not null })
+    {
+        <a class="btn" href="tools">Clear filters</a>
+    }
+</form>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+else if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr>
+                    <SortHeader Column="toolNumber" Title="Number" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="name" Title="Name" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="type" Title="Type" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="diameterMm" Title="Ø mm" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" Class="num" />
+                    <SortHeader Column="currentWear" Title="Wear" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="status" Title="Status" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="storageBin" Title="Bin" Sort="@_request?.Sort" DefaultSort="@ToolSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <th>Mounted</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (ToolResponse tool in Data.Page.Items)
+                {
+                    <tr @key="tool.Id">
+                        <td><a href="tools/@tool.Id">@tool.ToolNumber</a></td>
+                        <td>@tool.Name</td>
+                        <td>@Labels.Of(tool.Type)</td>
+                        <td class="num">@Labels.Diameter(tool.DiameterMm)</td>
+                        <td><WearMeter Wear="tool.CurrentWear" Limit="tool.MaxWearLimit" /></td>
+                        <td><StatusBadge Value="tool.Status" /></td>
+                        <td>@tool.StorageBin</td>
+                        <td>@(tool.HasActiveAssignment ? "Yes" : "No")</td>
+                    </tr>
+                }
+                @if (Data.Page.Items.Count == 0)
+                {
+                    <tr><td colspan="8" class="muted">No tool matches.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <Pager Page="Data.Page.Page" TotalPages="Data.Page.TotalPages" TotalCount="Data.Page.TotalCount" Noun="tool"
+           Address="@Navigation.Uri" />
+}
+
+@code {
+    private ListToolsRequest? _request;
+    private string _search = "";
+    private string _type = "";
+    private string _status = "";
+    private string? _error;
+    private bool _first = true;
+    private int _version;
+
+    public sealed record ToolListData(ListToolsRequest Request, PagedResult<ToolResponse> Page);
+
+    [PersistentState]
+    public ToolListData? Data { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? SearchQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "type")]
+    private string? TypeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")]
+    private string? StatusQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? SortQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _request = new ListToolsRequest(
+            QueryValues.Page(PageQuery),
+            PageSize: null,
+            QueryValues.Sort(SortQuery, ToolSorts.Map),
+            QueryValues.Choice<ToolType>(TypeQuery),
+            QueryValues.Choice<ToolStatus>(StatusQuery),
+            QueryValues.Text(SearchQuery, 100));
+        _search = _request.Search ?? "";
+        _type = _request.Type?.ToString() ?? "";
+        _status = _request.Status?.ToString() ?? "";
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Request == _request;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync(_request);
+        }
+    }
+
+    private async Task LoadAsync(ListToolsRequest request)
+    {
+        int version = ++_version;
+        UiResult<PagedResult<ToolResponse>> result =
+            await Dispatcher.SendAsync<ListToolsRequest, PagedResult<ToolResponse>>(request);
+        if (version != _version)
+        {
+            return; // a newer filter is on its way
+        }
+
+        _error = result.Error;
+        Data = result.Value is { } page ? new ToolListData(request, page) : null;
+    }
+
+    private void Apply() =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters("tools", new Dictionary<string, object?>
+        {
+            ["q"] = QueryValues.Text(_search, 100),
+            ["type"] = QueryValues.Text(_type, 20),
+            ["status"] = QueryValues.Text(_status, 20),
+            ["sort"] = _request?.Sort,
+        }));
+}

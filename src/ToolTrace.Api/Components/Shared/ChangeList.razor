@@ -1,0 +1,55 @@
+@using System.Text.Json
+
+@if (Changes is not { ValueKind: JsonValueKind.Object } changes)
+{
+    <span class="muted">—</span>
+}
+else if (changes.EnumerateObject().Count() > Unfolded)
+{
+    <details>
+        <summary>@changes.EnumerateObject().Count() values</summary>
+        @Fields(changes)
+    </details>
+}
+else
+{
+    @Fields(changes)
+}
+
+@code {
+    private const int Unfolded = 3;
+
+    /// <summary>The change set of one audit entry: {"field":{"from":…,"to":…}} for an update, else {"field":value}.</summary>
+    [Parameter, EditorRequired]
+    public JsonElement? Changes { get; set; }
+
+    private RenderFragment Fields(JsonElement changes) => @<dl class="changes">
+        @foreach (JsonProperty field in changes.EnumerateObject())
+        {
+            <div>
+                <dt>@field.Name</dt>
+                <dd>
+                    @if (field.Value.ValueKind == JsonValueKind.Object
+                        && field.Value.TryGetProperty("from", out JsonElement from)
+                        && field.Value.TryGetProperty("to", out JsonElement to))
+                    {
+                        <span class="from">@Text(from)</span>
+                        <span aria-label="changed to">→</span>
+                        <span>@Text(to)</span>
+                    }
+                    else
+                    {
+                        <span>@Text(field.Value)</span>
+                    }
+                </dd>
+            </div>
+        }
+    </dl>;
+
+    private static string Text(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null => "—",
+        JsonValueKind.String => value.GetString() is { Length: > 0 } text ? text : "(empty)",
+        _ => value.GetRawText(),
+    };
+}

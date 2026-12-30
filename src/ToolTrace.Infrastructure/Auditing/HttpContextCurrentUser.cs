@@ -5,10 +5,11 @@ using ToolTrace.Domain.Users;
 namespace ToolTrace.Infrastructure.Auditing;
 
 /// <summary>
-/// <see cref="ICurrentUser"/> over the ambient HTTP request. <see cref="IHttpContextAccessor"/> is a singleton over an
-/// async-local, so this is safe in any lifetime. An authenticated request yields its token's <c>sub</c> claim (the API
-/// keeps JWT claim names: <c>MapInboundClaims = false</c>); no request, or an anonymous one, yields
-/// <see cref="WellKnownUserIds.System"/>; an authenticated principal without <c>sub</c> is refused.
+/// <see cref="ICurrentUser"/> over an <see cref="ActorOverride"/> (UI circuits) or else the ambient HTTP request.
+/// <see cref="IHttpContextAccessor"/> is a singleton over an async-local, so this is safe in any lifetime. An
+/// authenticated request yields its token's <c>sub</c> claim (the API keeps JWT claim names:
+/// <c>MapInboundClaims = false</c>); no request, or an anonymous one, yields <see cref="WellKnownUserIds.System"/>; an
+/// authenticated principal without <c>sub</c> is refused.
 /// </summary>
 public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
@@ -19,6 +20,11 @@ public sealed class HttpContextCurrentUser(IHttpContextAccessor accessor) : ICur
     {
         get
         {
+            if (ActorOverride.UserId is { } actor)
+            {
+                return actor;
+            }
+
             ClaimsPrincipal? user = accessor.HttpContext?.User;
             if (user?.Identity?.IsAuthenticated != true)
             {

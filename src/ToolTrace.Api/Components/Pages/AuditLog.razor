@@ -1,0 +1,226 @@
+@page "/audit"
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@using ToolTrace.Api.Features.Audit
+@using ToolTrace.Api.Features.Auth
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+<PageTitle>Audit log · ToolTrace</PageTitle>
+
+<h1>Audit log</h1>
+
+<form class="filters" method="get" action="audit" @onsubmit="Apply" @onsubmit:preventDefault>
+    <label>
+        Record type
+        <select name="entityType" @bind="_entityType">
+            <option value="">All types</option>
+            @foreach (string type in EntityTypes)
+            {
+                <option value="@type">@Labels.Record(type)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Record id
+        <input name="entityId" maxlength="64" inputmode="numeric" class="short" @bind="_entityId" />
+    </label>
+    <label>
+        User
+        <select name="userId" @bind="_userId">
+            <option value="">Everyone</option>
+            <option value="@WellKnownUserIds.System">System</option>
+            @foreach (KeyValuePair<string, string> user in (Data?.Users ?? new Dictionary<string, string>())
+                .Where(user => user.Key != WellKnownUserIds.System)
+                .OrderBy(user => user.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                <option @key="user.Key" value="@user.Key">@user.Value</option>
+            }
+        </select>
+    </label>
+    <label>
+        From
+        <input type="date" name="from" @bind="_from" />
+    </label>
+    <label>
+        To
+        <input type="date" name="to" @bind="_to" />
+    </label>
+    <button type="submit" class="btn btn-primary" disabled="@(!RendererInfo.IsInteractive)">Filter</button>
+    @if (_request is { EntityType: not null } or { EntityId: not null } or { UserId: not null }
+        or { From: not null } or { To: not null })
+    {
+        <a class="btn" href="audit">Clear filters</a>
+    }
+</form>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Data.Page is { } page)
+{
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr>
+                    <SortHeader Column="timestampUtc" Title="When" Sort="@_request?.Sort" DefaultSort="@DefaultSort" Address="@Navigation.Uri" />
+                    <th>Who</th>
+                    <th>Record</th>
+                    <th>Action</th>
+                    <th>Changes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (AuditEntryResponse entry in page.Items)
+                {
+                    <tr @key="entry.Id">
+                        <td class="nowrap">@Labels.Time(entry.TimestampUtc)</td>
+                        <td>@Who(entry)</td>
+                        <td class="nowrap">
+                            @if (DetailPage(entry) is { } link)
+                            {
+                                <a href="@link">@Labels.Record(entry.EntityType) @entry.EntityId</a>
+                            }
+                            else
+                            {
+                                <span>@Labels.Record(entry.EntityType) @entry.EntityId</span>
+                            }
+                        </td>
+                        <td><StatusBadge Value="entry.Action" /></td>
+                        <td><ChangeList Changes="entry.Changes" /></td>
+                    </tr>
+                }
+                @if (page.Items.Count == 0)
+                {
+                    <tr><td colspan="5" class="muted">No entry matches.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <Pager Page="page.Page" TotalPages="page.TotalPages" TotalCount="page.TotalCount" Noun="entry" Plural="entries"
+           Address="@Navigation.Uri" />
+}
+
+@code {
+    // The audited entities; the log stores their class names.
+    private static readonly string[] EntityTypes =
+        ["Tool", "Machine", "ProductionOrder", "ToolAssignment", "InspectionRecord", "Document"];
+
+    private static readonly string DefaultSort =
+        (AuditSorts.Map.DefaultDescending ? "-" : "") + AuditSorts.Map.DefaultSort;
+
+    private ListAuditEntriesRequest? _request;
+    private string _entityType = "";
+    private string _entityId = "";
+    private string _userId = "";
+    private DateOnly? _from;
+    private DateOnly? _to;
+    private string? _error;
+    private bool _first = true;
+    private int _version;
+
+    public sealed record AuditPageData(
+        ListAuditEntriesRequest Request,
+        PagedResult<AuditEntryResponse>? Page,
+        IReadOnlyDictionary<string, string> Users);
+
+    [PersistentState]
+    public AuditPageData? Data { get; set; }
+
+    [SupplyParameterFromQuery(Name = "entityType")]
+    private string? EntityTypeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "entityId")]
+    private string? EntityIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "userId")]
+    private string? UserIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")]
+    private string? FromQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "to")]
+    private string? ToQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? SortQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _request = new ListAuditEntriesRequest(
+            QueryValues.Page(PageQuery),
+            PageSize: null,
+            QueryValues.Sort(SortQuery, AuditSorts.Map),
+            QueryValues.Text(EntityTypeQuery, 100),
+            QueryValues.Text(EntityIdQuery, 64),
+            QueryValues.Text(UserIdQuery, WellKnownUserIds.MaxLength),
+            QueryValues.Date(FromQuery),
+            QueryValues.Date(ToQuery));
+        _entityType = _request.EntityType ?? "";
+        _entityId = _request.EntityId ?? "";
+        _userId = _request.UserId ?? "";
+        (_from, _to) = (_request.From, _request.To);
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Request == _request;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync(_request);
+        }
+    }
+
+    private async Task LoadAsync(ListAuditEntriesRequest request)
+    {
+        int version = ++_version;
+        IReadOnlyDictionary<string, string>? users = Data?.Users;
+        if (users is null)
+        {
+            UiResult<IReadOnlyDictionary<string, string>> all =
+                await Dispatcher.SendAsync<GetUserNamesRequest, IReadOnlyDictionary<string, string>>(
+                    new(), AuthPolicies.Admin);
+            users = all.Value;
+        }
+
+        UiResult<PagedResult<AuditEntryResponse>> result =
+            await Dispatcher.SendAsync<ListAuditEntriesRequest, PagedResult<AuditEntryResponse>>(request, AuthPolicies.Admin);
+        if (version != _version)
+        {
+            return; // a newer filter is on its way
+        }
+
+        _error = result.Error;
+        Data = new AuditPageData(request, result.Value, users ?? new Dictionary<string, string>());
+    }
+
+    private void Apply() =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters("audit", new Dictionary<string, object?>
+        {
+            ["entityType"] = QueryValues.Text(_entityType, 100),
+            ["entityId"] = QueryValues.Text(_entityId, 64),
+            ["userId"] = QueryValues.Text(_userId, WellKnownUserIds.MaxLength),
+            ["from"] = QueryValues.Format(_from),
+            ["to"] = QueryValues.Format(_to),
+            ["sort"] = _request?.Sort,
+        }));
+
+    private static string Who(AuditEntryResponse entry) =>
+        entry.UserId == WellKnownUserIds.System ? "System" : entry.UserEmail ?? "a removed account";
+
+    private static string? DetailPage(AuditEntryResponse entry) => entry.EntityType switch
+    {
+        "Tool" => $"tools/{entry.EntityId}",
+        "Machine" => $"machines/{entry.EntityId}",
+        _ => null,
+    };
+}

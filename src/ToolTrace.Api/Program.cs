@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Health;
+using ToolTrace.Api.Ui;
 using ToolTrace.Infrastructure;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.Infrastructure.Persistence.Seeding;
@@ -35,9 +36,16 @@ builder.Host.UseDefaultServiceProvider((context, options) =>
     options.ValidateOnBuild = context.HostingEnvironment.IsDevelopment();
 });
 
+// The pages' css and scripts come from the build output; outside Development that needs saying (Demo runs locally).
+if (builder.Environment.IsEnvironment("Demo"))
+{
+    builder.WebHost.UseStaticWebAssets();
+}
+
 // 2. DI registrations: tell the container what exists. Nothing runs yet.
 builder.Services.AddApiPlatform();
 builder.Services.AddApiAuthentication(builder.Configuration);
+builder.Services.AddToolTraceUi(builder.Environment);
 builder.Services.AddReadinessChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -80,7 +88,7 @@ if (SeedEnvironments.AllowsSeeding(app.Environment))
 }
 
 // 4. Pipeline and endpoints: what happens to each request, in order (see ApiPipeline, shared with the tests).
-app.UseApiPipeline();
+app.UseApiPipeline(withUi: true);
 
 // 5. Start Kestrel and block until shutdown.
 await app.RunAsync();

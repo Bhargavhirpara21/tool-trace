@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.Components.Endpoints;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ToolTrace.Api.Common.Auth;
@@ -9,7 +10,8 @@ namespace ToolTrace.Api.Common.Auth;
 /// Makes a 403 as informative as the 400 and 409 bodies: the ProblemDetails names the policy that refused the
 /// caller, the roles it requires and the roles the caller holds, e.g.
 /// <c>RequireSupervisor: this action needs the Supervisor or Admin role; the caller has Operator.</c>
-/// Everything else (success, the 401 challenge) is left to the framework's default handler.
+/// Everything else (success, the 401 challenge, a page) is left to the framework's default handler; for a page that is
+/// the cookie scheme's redirect to the access-denied page.
 /// </summary>
 public sealed class ForbiddenProblemDetailsHandler(
     IAuthorizationPolicyProvider policyProvider, IProblemDetailsService problemDetails) : IAuthorizationMiddlewareResultHandler
@@ -22,7 +24,7 @@ public sealed class ForbiddenProblemDetailsHandler(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(authorizeResult);
 
-        if (!authorizeResult.Forbidden)
+        if (!authorizeResult.Forbidden || context.GetEndpoint()?.Metadata.GetMetadata<ComponentTypeMetadata>() is not null)
         {
             await _default.HandleAsync(next, context, policy, authorizeResult);
             return;
