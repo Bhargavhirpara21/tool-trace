@@ -39,5 +39,18 @@ internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
 
         // FR-2.1, database half: the validator gives a friendly message, this index gives the guarantee.
         builder.HasIndex(t => t.ToolNumber).IsUnique();
+
+        // The busiest list query: "tools in this status, most worn first". The included columns are the rest of what
+        // the list selects, so a page is answered from the index alone, with no lookup into the table per row.
+        builder.HasIndex(t => new { t.Status, t.CurrentWear }, "IX_Tools_Status_CurrentWear")
+            .IncludeProperties(
+                nameof(Tool.ToolNumber),
+                nameof(Tool.Name),
+                nameof(Tool.Type),
+                nameof(Tool.DiameterMm),
+                nameof(Tool.Coating),
+                nameof(Tool.MaxWearLimit),
+                nameof(Tool.StorageBin),
+                RowVersions.PropertyName);
     }
 }

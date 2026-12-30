@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
+using ToolTrace.Domain.Common;
 using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Orders;
@@ -11,13 +12,13 @@ namespace ToolTrace.Api.Features.Orders;
 public sealed record GetOrderByIdRequest(int Id);
 
 /// <summary>One statement: the projected order with its machine number, or null when there is no such order.</summary>
-public sealed class GetOrderByIdHandler(ToolTraceDbContext db) : IHandler<GetOrderByIdRequest, OrderResponse?>
+public sealed class GetOrderByIdHandler(ToolTraceDbContext db, IClock clock) : IHandler<GetOrderByIdRequest, OrderResponse?>
 {
     public Task<OrderResponse?> HandleAsync(GetOrderByIdRequest request, CancellationToken cancellationToken) =>
         db.ProductionOrders
             .AsNoTracking()
             .Where(order => order.Id == request.Id)
-            .Select(OrderResponse.Projection)
+            .Select(OrderResponse.ProjectionAsOf(clock.Today()))
             .SingleOrDefaultAsync(cancellationToken);
 }
 

@@ -80,7 +80,8 @@ public sealed class UpdateOrderValidator : AbstractValidator<UpdateOrderRequest>
 /// The order's rowversion makes a concurrent release between the read and the save fail
 /// with 409 <c>Concurrency.Conflict</c> instead of editing a no-longer-Draft order.
 /// </summary>
-public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateOrderCommand, UpdateOrderResult>
+public sealed class UpdateOrderHandler(ToolTraceDbContext db, IClock clock)
+    : IHandler<UpdateOrderCommand, UpdateOrderResult>
 {
     public async Task<UpdateOrderResult> HandleAsync(UpdateOrderCommand request, CancellationToken cancellationToken)
     {
@@ -132,7 +133,7 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
 
         OrderResponse updated = await db.ProductionOrders.AsNoTracking()
             .Where(o => o.Id == order.Id)
-            .Select(OrderResponse.Projection)
+            .Select(OrderResponse.ProjectionAsOf(clock.Today()))
             .SingleAsync(cancellationToken);
         return new UpdateOrderResult(updated, NotFound: false, null);
     }

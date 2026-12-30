@@ -15,14 +15,14 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="Sort">toolNumber (default), name, type, status, diameterMm, currentWear or storageBin; prefix '-' for descending.</param>
 /// <param name="Type">Only tools of this type.</param>
 /// <param name="Status">Only tools in this status.</param>
-/// <param name="Search">Only tools whose Name or ToolNumber contains this text.</param>
+/// <param name="Search">Only tools whose Name or ToolNumber contains this text (query parameter <c>q</c>).</param>
 public sealed record ListToolsRequest(
     [property: FromQuery(Name = "page")] int? Page,
     [property: FromQuery(Name = "pageSize")] int? PageSize,
     [property: FromQuery(Name = "sort")] string? Sort,
     [property: FromQuery(Name = "type")] ToolType? Type,
     [property: FromQuery(Name = "status")] ToolStatus? Status,
-    [property: FromQuery(Name = "search")] string? Search) : IPagedQuery;
+    [property: FromQuery(Name = "q")] string? Search) : IPagedQuery;
 
 public sealed class ListToolsValidator : PagedQueryValidator<ListToolsRequest, Tool>
 {
@@ -31,12 +31,12 @@ public sealed class ListToolsValidator : PagedQueryValidator<ListToolsRequest, T
     {
         RuleFor(request => request.Type).IsInEnum();
         RuleFor(request => request.Status).IsInEnum();
-        RuleFor(request => request.Search).MaximumLength(100);
+        RuleFor(request => request.Search).MaximumLength(100).OverridePropertyName("q");
     }
 }
 
 /// <summary>
-/// FR-2.2 (basic) and NFR-3. The filters compose into one IQueryable; nothing runs until
+/// FR-2.2 and NFR-3. The filters compose into one IQueryable; nothing runs until
 /// <see cref="PagedQueryExtensions.ToPagedResultAsync{TEntity, TDto}"/> sends the page and the count. Filter values
 /// travel as SQL parameters; the search becomes a parameterised <c>LIKE</c>.
 /// </summary>
@@ -72,7 +72,9 @@ public static class ListToolsEndpoint
         group.MapGet("", HandleAsync)
             .WithName("ListTools")
             .WithSummary("Lists tools one page at a time, with sorting and filters (any authenticated role).")
-            .WithDescription("400 when page or pageSize is below 1 or sort names a column outside the whitelist.");
+            .WithDescription("400 when page or pageSize is below 1, sort names a column outside the whitelist, a filter " +
+                "value is unknown, or a query parameter is not one of these.")
+            .RejectUnknownQueryParameters<ListToolsRequest>();
 
     private static async Task<Ok<PagedResult<ToolResponse>>> HandleAsync(
         [AsParameters] ListToolsRequest request,

@@ -75,7 +75,7 @@ public sealed class TransitionOrderHandler(ToolTraceDbContext db, IClock clock)
 
         return await db.ProductionOrders.AsNoTracking()
             .Where(o => o.Id == order.Id)
-            .Select(OrderResponse.Projection)
+            .Select(OrderResponse.ProjectionAsOf(clock.Today()))
             .SingleAsync(cancellationToken);
     }
 }

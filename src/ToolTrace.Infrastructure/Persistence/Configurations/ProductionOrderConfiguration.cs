@@ -48,7 +48,8 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
 
         builder.HasIndex(o => o.OrderNumber).IsUnique();
 
-        // The orders board and FR-5.3 filter by status constantly.
-        builder.HasIndex(o => o.Status);
+        // The orders board and FR-5.3 filter by status constantly; with the due date second, "overdue" (a status
+        // plus a due-date range) and "this status, by due date" are answered from the same index.
+        builder.HasIndex(o => new { o.Status, o.DueDate }, "IX_ProductionOrders_Status_DueDate");
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Documents;
 using ToolTrace.Domain.Machines;
@@ -55,6 +56,22 @@ public class ProductionOrder
     public DateTime? StatusChangedAtUtc { get; private set; }
 
     public ICollection<Document> Documents { get; } = [];
+
+    /// <summary>
+    /// FR-5.4: an order is overdue when its due date is past while it is Released or InProgress. Queries filter and
+    /// sort with <see cref="OverdueOn"/>, which states the same rule.
+    /// </summary>
+    public bool IsOverdue(DateOnly today) =>
+        (Status == OrderStatus.Released || Status == OrderStatus.InProgress) && DueDate < today;
+
+    /// <summary><see cref="IsOverdue"/> as an expression the database can run.</summary>
+    public static Expression<Func<ProductionOrder, bool>> OverdueOn(DateOnly today) => order =>
+        (order.Status == OrderStatus.Released || order.Status == OrderStatus.InProgress) && order.DueDate < today;
+
+    /// <summary>Orders on the shop floor: released and not yet finished. A machine's active orders (FR-3.2).</summary>
+    public static readonly Expression<Func<ProductionOrder, bool>> OnShopFloor = order =>
+        order.Status == OrderStatus.Released || order.Status == OrderStatus.InProgress
+        || order.Status == OrderStatus.QualityCheck;
 
     /// <summary>
     /// FR-5.2: fires <paramref name="trigger"/> through the <see cref="OrderStateMachine"/> table. Checks, in order:

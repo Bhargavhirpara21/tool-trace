@@ -9,3 +9,13 @@ public interface IClock
     /// <summary>The current instant in UTC (<see cref="DateTimeKind.Utc"/>).</summary>
     DateTime UtcNow { get; }
 }
+
+public static class ClockExtensions
+{
+    /// <summary>The current calendar day in UTC, the day due dates are compared with (FR-5.4).</summary>
+    public static DateOnly Today(this IClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return DateOnly.FromDateTime(clock.UtcNow);
+    }
+}

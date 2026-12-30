@@ -73,8 +73,8 @@ public sealed class NotFoundContractTests(NotFoundContractTests.StubbedApp app) 
         {
             services.AddScoped<IHandler<GetToolByIdRequest, ToolResponse?>>(_ => new Stub<GetToolByIdRequest, ToolResponse?>(_ => null));
             services.AddScoped<IHandler<DeleteToolRequest, bool>>(_ => new Stub<DeleteToolRequest, bool>(_ => false));
-            services.AddScoped<IHandler<GetMachineByIdRequest, MachineResponse?>>(
-                _ => new Stub<GetMachineByIdRequest, MachineResponse?>(_ => null));
+            services.AddScoped<IHandler<GetMachineByIdRequest, MachineDetailResponse?>>(
+                _ => new Stub<GetMachineByIdRequest, MachineDetailResponse?>(_ => null));
             services.AddScoped<IHandler<GetOrderByIdRequest, OrderResponse?>>(_ => new Stub<GetOrderByIdRequest, OrderResponse?>(_ => null));
             services.AddScoped<IHandler<UpdateOrderCommand, UpdateOrderResult>>(
                 _ => new Stub<UpdateOrderCommand, UpdateOrderResult>(_ => new UpdateOrderResult(null, NotFound: true, null)));
