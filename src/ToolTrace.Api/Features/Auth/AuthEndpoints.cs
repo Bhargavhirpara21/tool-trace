@@ -1,3 +1,5 @@
+using ToolTrace.Api.Common.RateLimiting;
+
 namespace ToolTrace.Api.Features.Auth;
 
 public static class AuthEndpoints
@@ -10,9 +12,10 @@ public static class AuthEndpoints
     {
         RouteGroupBuilder group = api.MapGroup("/auth").WithTags("Auth");
 
-        group.MapRegister();
-        group.MapLogin();
-        group.MapRefresh();
+        // The three endpoints that hand out tokens are anonymous, so they are the ones rate limited per address.
+        group.MapRegister().RequireRateLimiting(AuthRateLimiting.PolicyName);
+        group.MapLogin().RequireRateLimiting(AuthRateLimiting.PolicyName);
+        group.MapRefresh().RequireRateLimiting(AuthRateLimiting.PolicyName);
         group.MapMe();
 
         return api;

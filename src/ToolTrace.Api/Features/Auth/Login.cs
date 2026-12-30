@@ -1,9 +1,6 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Identity;
 using ToolTrace.Api.Common.Handlers;
-using ToolTrace.Domain.Users;
-using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Api.Features.Auth;
 
@@ -22,53 +19,27 @@ public sealed class LoginValidator : AbstractValidator<LoginRequest>
 }
 
 /// <summary>
-/// FR-1.1 / FR-1.4: checks the password with lockout accounting and issues a token pair. An unknown e-mail and a
-/// wrong password get the same answer in about the same time, so the endpoint does not reveal which accounts exist.
-/// A locked account is the exception: its 423 necessarily tells that the account exists.
+/// FR-1.1 / FR-1.4: checks the password with lockout accounting (<see cref="CredentialVerifier"/>) and issues a token
+/// pair. An unknown e-mail and a wrong password get the same answer in about the same time, so the endpoint does not
+/// reveal which accounts exist. A locked account is the exception: its 423 necessarily tells that the account exists.
 /// </summary>
-public sealed class LoginHandler(
-    UserManager<ApplicationUser> userManager,
-    SignInManager<ApplicationUser> signInManager,
-    IPasswordHasher<ApplicationUser> passwordHasher,
-    AuthTokenService tokens) : IHandler<LoginRequest, AuthResult>
+public sealed class LoginHandler(CredentialVerifier credentials, AuthTokenService tokens)
+    : IHandler<LoginRequest, AuthResult>
 {
     public const string InvalidCredentials = "Invalid email or password.";
 
-    private static readonly ApplicationUser NoUser = new("no-user");
-
-    // A hash of a random password, made once by the configured hasher so it costs what a real account's hash costs.
-    private static string? _dummyHash;
-
     public async Task<AuthResult> HandleAsync(LoginRequest request, CancellationToken cancellationToken)
     {
-        ApplicationUser? user = await userManager.FindByEmailAsync(request.Email);
+        CredentialResult check = await credentials.VerifyAsync(request.Email, request.Password);
 
-        // The system actor is not an account anyone signs in to (it has no password and is locked forever anyway).
-        if (user is null || user.Id == WellKnownUserIds.System)
+        if (check.IsLockedOut)
         {
-            // Timing: a known e-mail pays for a PBKDF2 verification (~100 ms), so an unknown one must too; answering in
-            // a few milliseconds would reveal that no account has this e-mail. The result is irrelevant.
-            _dummyHash ??= passwordHasher.HashPassword(NoUser, Guid.NewGuid().ToString());
-            _ = passwordHasher.VerifyHashedPassword(NoUser, _dummyHash, request.Password);
-            return AuthResult.Unauthorized(InvalidCredentials);
+            return AuthResult.Locked(check.LockoutEnd);
         }
 
-        // lockoutOnFailure: every wrong password counts; the fifth locks the account for five minutes. A locked
-        // account is refused before its password is even checked, so the correct password fails too.
-        Microsoft.AspNetCore.Identity.SignInResult result =
-            await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
-
-        if (result.IsLockedOut)
-        {
-            return AuthResult.Locked(await userManager.GetLockoutEndDateAsync(user));
-        }
-
-        if (!result.Succeeded)
-        {
-            return AuthResult.Unauthorized(InvalidCredentials);
-        }
-
-        return AuthResult.Success(await tokens.IssueAsync(user, rotated: null, cancellationToken));
+        return check.User is { } user
+            ? AuthResult.Success(await tokens.IssueAsync(user, rotated: null, cancellationToken))
+            : AuthResult.Unauthorized(InvalidCredentials);
     }
 }
 
@@ -83,7 +54,8 @@ public static class LoginEndpoint
                 "401 for wrong credentials. After 5 failed attempts the account is locked for 5 minutes: 423 Locked " +
                 "with a Retry-After header, even for the correct password.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status423Locked);
+            .ProducesProblem(StatusCodes.Status423Locked)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static async Task<Results<Ok<AuthTokensResponse>, ProblemHttpResult>> HandleAsync(
         LoginRequest request,
