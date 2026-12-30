@@ -46,7 +46,7 @@ public sealed class ChangeToolStatusHandler(ToolTraceDbContext db) : IHandler<Ch
         tool.ChangeStatus(request.Status, hasActiveAssignment);
         await db.SaveChangesAsync(cancellationToken);
 
-        return ToolResponse.From(tool, hasActiveAssignment);
+        return ToolResponse.From(tool, hasActiveAssignment, db.VersionOf(tool));
     }
 }
 

@@ -72,7 +72,7 @@ internal static class DemoOrders
             Order(17, "HSG-1003-A", "Filter housing, aluminium 6082", 35, OrderPriority.Normal, 21, "M-01", draft),
             Order(18, "SFT-2042-C", "Idler shaft, 16MnCr5", 60, OrderPriority.Normal, 25, "M-04", draft),
             Order(19, "PLT-3301-A", "Clamping plate", 10, OrderPriority.Low, 30, null, draft),
-            Order(20, "NZL-0770-B", "Coolant nozzle, brass", 0, OrderPriority.Normal, 35, null, draft),
+            Order(20, "NZL-0770-B", "Coolant nozzle, brass", 0, OrderPriority.Normal, 35, "M-03", draft),
         ];
     }
 }

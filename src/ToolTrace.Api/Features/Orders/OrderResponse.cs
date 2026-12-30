@@ -1,6 +1,9 @@
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Paging;
 using ToolTrace.Domain.Orders;
+using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Orders;
 
@@ -18,6 +21,7 @@ namespace ToolTrace.Api.Features.Orders;
 /// <param name="RejectionNote">Note of the most recent QualityCheck rejection, or null.</param>
 /// <param name="CancellationReason">Why the order was cancelled, or null.</param>
 /// <param name="StatusChangedAtUtc">When the last transition happened, or null if the order never left Draft.</param>
+/// <param name="Version">Changes on every write; send it back as the <c>If-Match</c> ETag when you edit the order.</param>
 public sealed record OrderResponse(
     int Id,
     string OrderNumber,
@@ -31,7 +35,8 @@ public sealed record OrderResponse(
     string? MachineNumber,
     string? RejectionNote,
     string? CancellationReason,
-    DateTime? StatusChangedAtUtc)
+    DateTime? StatusChangedAtUtc,
+    string Version) : IVersionedResource
 {
     /// <summary>Entity to DTO inside the SQL statement; the machine number is a join of the same SELECT.</summary>
     public static readonly Expression<Func<ProductionOrder, OrderResponse>> Projection = order => new OrderResponse(
@@ -47,7 +52,8 @@ public sealed record OrderResponse(
         order.Machine == null ? null : order.Machine.MachineNumber,
         order.RejectionNote,
         order.CancellationReason,
-        order.StatusChangedAtUtc);
+        order.StatusChangedAtUtc,
+        Convert.ToBase64String(EF.Property<byte[]>(order, RowVersions.PropertyName)));
 }
 
 /// <summary>The columns <c>GET /api/orders</c> can be sorted by; the default is <c>orderNumber</c>.</summary>

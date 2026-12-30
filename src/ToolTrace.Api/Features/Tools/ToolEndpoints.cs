@@ -1,3 +1,5 @@
+using ToolTrace.Api.Common.Concurrency;
+
 namespace ToolTrace.Api.Features.Tools;
 
 public static class ToolEndpoints
@@ -8,7 +10,7 @@ public static class ToolEndpoints
     /// </summary>
     public static IEndpointRouteBuilder MapToolEndpoints(this IEndpointRouteBuilder api)
     {
-        RouteGroupBuilder group = api.MapGroup("/tools").WithTags("Tools");
+        RouteGroupBuilder group = api.MapGroup("/tools").WithTags("Tools").WithETags();
 
         group.MapListTools();
         group.MapGetToolById();

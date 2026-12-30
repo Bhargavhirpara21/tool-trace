@@ -136,6 +136,41 @@ public class Tool
         }
     }
 
+    /// <summary>
+    /// FR-6.1, FR-6.3 and FR-2.4: records a measurement of this tool. The measured wear becomes the tool's current
+    /// wear, and at or above <see cref="MaxWearLimit"/> the tool is flagged Worn, mounted or not. A lower reading
+    /// never puts a Worn tool back into service; that stays a person's decision. A retired tool refuses (409).
+    /// </summary>
+    /// <returns>The new record, for the caller to add to the same unit of work as this tool.</returns>
+    public InspectionRecord RecordInspection(
+        decimal measuredWear, bool passed, string? notes, string measuredByUserId, DateTime measuredAtUtc)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(measuredWear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(measuredByUserId);
+
+        if (Status == ToolStatus.Retired)
+        {
+            throw new DomainRuleViolationException(ToolRules.Retired,
+                $"Tool {ToolNumber} is retired; no further inspection can be recorded.");
+        }
+
+        CurrentWear = measuredWear;
+        if (MaxWearLimit > 0 && measuredWear >= MaxWearLimit)
+        {
+            ChangeStatus(ToolStatus.Worn, hasActiveAssignment: Status == ToolStatus.InUse);
+        }
+
+        return new InspectionRecord
+        {
+            ToolId = Id,
+            MeasuredWear = measuredWear,
+            Passed = passed,
+            Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            MeasuredByUserId = measuredByUserId,
+            MeasuredAtUtc = measuredAtUtc,
+        };
+    }
+
     // The lifecycle: Retired is terminal; InUse comes only from an assignment (WP1.5); a mounted tool can become Worn
     // (FR-2.4) but neither Available nor Retired until it is released.
     private bool TryGetTransitionRefusal(

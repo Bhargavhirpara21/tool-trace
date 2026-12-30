@@ -115,6 +115,8 @@ public sealed class SqliteAuditDb : IAsyncDisposable
         {
             base.OnModelCreating(modelBuilder);
             modelBuilder.Entity<ProductionOrder>().Property<byte[]>("RowVersion").HasDefaultValueSql("randomblob(8)");
+            modelBuilder.Entity<Tool>().Property<byte[]>("RowVersion").HasDefaultValueSql("randomblob(8)");
+            modelBuilder.Entity<Machine>().Property<byte[]>("RowVersion").HasDefaultValueSql("randomblob(8)");
         }
     }
 

@@ -1,3 +1,5 @@
+using ToolTrace.Api.Common.Concurrency;
+
 namespace ToolTrace.Api.Features.Machines;
 
 public static class MachineEndpoints
@@ -8,7 +10,7 @@ public static class MachineEndpoints
     /// </summary>
     public static IEndpointRouteBuilder MapMachineEndpoints(this IEndpointRouteBuilder api)
     {
-        RouteGroupBuilder group = api.MapGroup("/machines").WithTags("Machines");
+        RouteGroupBuilder group = api.MapGroup("/machines").WithTags("Machines").WithETags();
 
         group.MapListMachines();
         group.MapGetMachineById();

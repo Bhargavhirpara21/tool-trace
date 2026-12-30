@@ -7,6 +7,7 @@ using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Api.Features.Tools;
 using ToolTrace.Domain.Inspections;
+using ToolTrace.Domain.Tools;
 using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Inspections;
@@ -38,34 +39,39 @@ public sealed class LogInspectionValidator : AbstractValidator<LogInspectionRequ
 }
 
 /// <summary>
-/// FR-6.1. An inspection is an event: it is appended, never edited. <c>MeasuredByUserId</c> is the token's <c>sub</c> and
-/// <c>MeasuredAtUtc</c> the server's UTC clock, so a record cannot claim another inspector or another time. Updating
-/// <c>Tool.CurrentWear</c> and flagging a worn tool (FR-6.3, FR-2.4) is Phase 3 and deliberately not done here.
+/// FR-6.1 and FR-6.3. An inspection is an event: it is appended, never edited. <c>MeasuredByUserId</c> is the token's
+/// <c>sub</c> and <c>MeasuredAtUtc</c> the server's UTC clock, so a record cannot claim another inspector or another
+/// time. The tool takes the measured wear and is flagged Worn at its limit (<see cref="Tool.RecordInspection"/>); the
+/// record and the tool are saved in one <c>SaveChanges</c>, so both happen or neither does.
 /// </summary>
 public sealed class LogInspectionHandler(ToolTraceDbContext db, TimeProvider clock)
-    : IHandler<LogInspectionCommand, InspectionResponse?>
+    : IHandler<LogInspectionCommand, LogInspectionResponse?>
 {
-    public async Task<InspectionResponse?> HandleAsync(LogInspectionCommand request, CancellationToken cancellationToken)
+    public async Task<LogInspectionResponse?> HandleAsync(LogInspectionCommand request, CancellationToken cancellationToken)
     {
-        if (!await db.Tools.AnyAsync(tool => tool.Id == request.ToolId, cancellationToken))
+        Tool? tool = await db.Tools.SingleOrDefaultAsync(t => t.Id == request.ToolId, cancellationToken);
+        if (tool is null)
         {
             return null;
         }
 
-        InspectionRecord inspection = new()
-        {
-            ToolId = request.ToolId,
-            MeasuredWear = request.MeasuredWear,
-            Passed = request.Passed,
-            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
-            MeasuredByUserId = request.UserId,
-            MeasuredAtUtc = clock.GetUtcNow().UtcDateTime,
-        };
+        InspectionRecord inspection = tool.RecordInspection(
+            request.MeasuredWear, request.Passed, request.Notes, request.UserId, clock.GetUtcNow().UtcDateTime);
         db.InspectionRecords.Add(inspection);
 
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The tool row changed after it was read. Deleted: the same 404 the lookup gives. Changed: 409.
+            if (!await db.Tools.AnyAsync(t => t.Id == request.ToolId, CancellationToken.None))
+            {
+                return null;
+            }
+
+            throw;
         }
         catch (DbUpdateException exception) when (exception.IsMissingToolReference())
         {
@@ -73,7 +79,7 @@ public sealed class LogInspectionHandler(ToolTraceDbContext db, TimeProvider clo
             return null;
         }
 
-        return InspectionResponse.From(inspection);
+        return LogInspectionResponse.From(inspection, tool);
     }
 }
 
@@ -84,14 +90,17 @@ public static class LogInspectionEndpoint
             .WithName("LogInspection")
             .WithSummary("Records a wear measurement for a tool (any authenticated role).")
             .WithDescription("The inspector is the caller (from the access token) and the time is the server's UTC " +
-                "clock. 400 when a value is missing or out of range, 404 when the tool does not exist.")
-            .ProducesProblem(StatusCodes.Status404NotFound);
+                "clock. The measured wear becomes the tool's current wear; at or above its MaxWearLimit the tool is " +
+                "flagged Worn. 400 when a value is missing or out of range, 404 when the tool does not exist, " +
+                "409 Tool.Retired for a retired tool.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
-    private static async Task<Results<Created<InspectionResponse>, ProblemHttpResult>> HandleAsync(
+    private static async Task<Results<Created<LogInspectionResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         LogInspectionRequest request,
         ClaimsPrincipal user,
-        IHandler<LogInspectionCommand, InspectionResponse?> handler,
+        IHandler<LogInspectionCommand, LogInspectionResponse?> handler,
         CancellationToken cancellationToken)
     {
         LogInspectionCommand command = new(

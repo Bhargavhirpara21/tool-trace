@@ -1,6 +1,9 @@
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Paging;
 using ToolTrace.Domain.Machines;
+using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Machines;
 
@@ -12,6 +15,7 @@ namespace ToolTrace.Api.Features.Machines;
 /// <param name="Status">Operational status.</param>
 /// <param name="Location">Where the machine stands on the shop floor.</param>
 /// <param name="ActiveToolCount">How many tools are mounted on it right now.</param>
+/// <param name="Version">Changes on every write; send it back as the <c>If-Match</c> ETag when you edit the machine.</param>
 public sealed record MachineResponse(
     int Id,
     string MachineNumber,
@@ -19,7 +23,8 @@ public sealed record MachineResponse(
     MachineType Type,
     MachineStatus Status,
     string Location,
-    int ActiveToolCount)
+    int ActiveToolCount,
+    string Version) : IVersionedResource
 {
     /// <summary>
     /// Entity to DTO inside the SQL statement: <see cref="ActiveToolCount"/> is a <c>COUNT</c> subquery of the same
@@ -32,17 +37,19 @@ public sealed record MachineResponse(
         machine.Type,
         machine.Status,
         machine.Location,
-        machine.Assignments.Count(assignment => assignment.ReleasedAtUtc == null));
+        machine.Assignments.Count(assignment => assignment.ReleasedAtUtc == null),
+        Convert.ToBase64String(EF.Property<byte[]>(machine, RowVersions.PropertyName)));
 
     /// <summary>The DTO of a machine that is already in memory, together with the count it cannot know.</summary>
-    public static MachineResponse From(Machine machine, int activeToolCount) => new(
+    public static MachineResponse From(Machine machine, int activeToolCount, string version) => new(
         machine.Id,
         machine.MachineNumber,
         machine.Name,
         machine.Type,
         machine.Status,
         machine.Location,
-        activeToolCount);
+        activeToolCount,
+        version);
 }
 
 /// <summary>The columns <c>GET /api/machines</c> can be sorted by; the default is <c>machineNumber</c>.</summary>

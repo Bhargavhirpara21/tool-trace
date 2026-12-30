@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Domain.Common;
 
 namespace ToolTrace.Api.Common.Errors;
@@ -39,6 +40,13 @@ public sealed partial class GlobalExceptionHandler(IProblemDetailsService proble
                 Title = "A business rule was violated.",
                 Detail = $"{violation.Rule}: {violation.Message}",
                 Extensions = { ["rule"] = violation.Rule },
+            },
+
+            // The caller's If-Match no longer names the current version (VersionPrecondition).
+            StaleResourceException stale => new ProblemDetails
+            {
+                Status = StatusCodes.Status412PreconditionFailed,
+                Detail = stale.Message,
             },
 
             // Optimistic concurrency: the row changed (or vanished) between this request's read and its write, so the

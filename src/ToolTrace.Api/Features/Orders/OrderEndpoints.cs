@@ -1,3 +1,5 @@
+using ToolTrace.Api.Common.Concurrency;
+
 namespace ToolTrace.Api.Features.Orders;
 
 public static class OrderEndpoints
@@ -8,7 +10,7 @@ public static class OrderEndpoints
     /// </summary>
     public static IEndpointRouteBuilder MapOrderEndpoints(this IEndpointRouteBuilder api)
     {
-        RouteGroupBuilder group = api.MapGroup("/orders").WithTags("Orders");
+        RouteGroupBuilder group = api.MapGroup("/orders").WithTags("Orders").WithETags();
 
         group.MapListOrders();
         group.MapGetOrderById();

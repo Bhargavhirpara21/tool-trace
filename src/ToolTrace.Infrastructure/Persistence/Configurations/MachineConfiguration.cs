@@ -18,6 +18,9 @@ internal sealed class MachineConfiguration : IEntityTypeConfiguration<Machine>
         builder.Property(m => m.Type).HasConversion<string>().HasMaxLength(20);
         builder.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
 
+        // An edit based on an older copy of the row is refused (412), see ToolConfiguration.
+        builder.Property<byte[]>(RowVersions.PropertyName).IsRowVersion().IsRequired();
+
         // FR-3.1, database half.
         builder.HasIndex(m => m.MachineNumber).IsUnique();
     }

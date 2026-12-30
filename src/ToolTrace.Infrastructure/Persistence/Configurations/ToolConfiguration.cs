@@ -25,8 +25,12 @@ internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
             // Opening or closing an assignment always writes the status in the same SaveChanges (assign -> InUse,
             // release -> Available), so a retire racing an assign updates zero rows: EF throws
             // DbUpdateConcurrencyException (409) instead of committing a Retired tool with an open assignment, and the
-            // losing assign rolls back its assignment insert with it. No schema change: a token, not a rowversion.
+            // losing assign rolls back its assignment insert with it.
             .IsConcurrencyToken();
+
+        // Any change to the row changes it, so an edit based on an older copy is refused (412) instead of undoing
+        // what someone else saved in the meantime.
+        builder.Property<byte[]>(RowVersions.PropertyName).IsRowVersion().IsRequired();
 
         // decimal, never float: 6.350 mm must stay exactly 6.350. (6,3) = up to 999.999 mm.
         builder.Property(t => t.DiameterMm).HasPrecision(6, 3);

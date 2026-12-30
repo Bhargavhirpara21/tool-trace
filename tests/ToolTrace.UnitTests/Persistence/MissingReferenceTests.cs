@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using ToolTrace.Api.Features.Assignments;
 using ToolTrace.Api.Features.Inspections;
 using ToolTrace.Api.Features.Machines;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Features.Orders;
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Inspections;
@@ -112,7 +113,7 @@ public sealed class MissingReferenceTests
         _store.BeforeNextSave(racingWrite: null, ForeignKeyError(InspectionTool));
         await using ToolTraceDbContext db = _store.CreateContext();
 
-        InspectionResponse? result = await new LogInspectionHandler(db, _store.Clock).HandleAsync(
+        LogInspectionResponse? result = await new LogInspectionHandler(db, _store.Clock).HandleAsync(
             new LogInspectionCommand(toolId, 0.1m, Passed: true, Notes: null, InMemoryToolTraceDb.ActingUserId),
             CancellationToken.None);
 
@@ -151,7 +152,9 @@ public sealed class MissingReferenceTests
         await using ToolTraceDbContext db = _store.CreateContext();
 
         UpdateOrderResult result = await new UpdateOrderHandler(db).HandleAsync(
-            new UpdateOrderCommand(orderId, new UpdateOrderRequest(null, null, null, null, null, null, machineId)),
+            new UpdateOrderCommand(
+                orderId, new UpdateOrderRequest(null, null, null, null, null, null) { MachineId = machineId },
+                VersionPrecondition.Any),
             CancellationToken.None);
 
         Assert.Equal($"Machine {machineId} does not exist.", result.MachineError);
@@ -167,7 +170,8 @@ public sealed class MissingReferenceTests
 
         MachineResponse? result = await new UpdateMachineHandler(db).HandleAsync(
             new UpdateMachineCommand(machineId,
-                new UpdateMachineRequest("Mill 1b", MachineType.Mill, MachineStatus.Running, "Hall B")),
+                new UpdateMachineRequest("Mill 1b", MachineType.Mill, MachineStatus.Running, "Hall B"),
+                VersionPrecondition.Any),
             CancellationToken.None);
 
         Assert.Null(result);

@@ -23,4 +23,7 @@ public static class ToolRules
 
     /// <summary>A tool with assignment, inspection or document history cannot be hard-deleted.</summary>
     public const string HasHistory = "Tool.HasHistory";
+
+    /// <summary>A retired tool is out of service for good: nothing more is recorded on it.</summary>
+    public const string Retired = "Tool.Retired";
 }

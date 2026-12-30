@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Tools;
@@ -27,15 +29,18 @@ public sealed record UpdateToolRequest(
     decimal MaxWearLimit,
     string StorageBin) : IToolDetails;
 
-/// <summary>What the handler needs: which tool, and its new description.</summary>
-public sealed record UpdateToolCommand(int Id, UpdateToolRequest Details);
+/// <summary>What the handler needs: which tool, its new description, and the version the caller has seen.</summary>
+public sealed record UpdateToolCommand(int Id, UpdateToolRequest Details, VersionPrecondition Precondition);
 
 public sealed class UpdateToolValidator : AbstractValidator<UpdateToolRequest>
 {
     public UpdateToolValidator() => this.AddToolDetailsRules();
 }
 
-/// <summary>Loads the tool, applies the new description, saves. Null when there is no such tool.</summary>
+/// <summary>
+/// Loads the tool, checks that the caller edits the current version, applies the new description and saves. Null when
+/// there is no such tool.
+/// </summary>
 public sealed class UpdateToolHandler(ToolTraceDbContext db) : IHandler<UpdateToolCommand, ToolResponse?>
 {
     public async Task<ToolResponse?> HandleAsync(UpdateToolCommand request, CancellationToken cancellationToken)
@@ -46,12 +51,14 @@ public sealed class UpdateToolHandler(ToolTraceDbContext db) : IHandler<UpdateTo
             return null;
         }
 
+        // The save below also carries "AND RowVersion = <read>", so a write between here and there is refused too.
+        request.Precondition.Require("tool", db.VersionOf(tool));
         request.Details.ApplyTo(tool);
         await db.SaveChangesAsync(cancellationToken);
 
         bool hasActiveAssignment = await db.ToolAssignments
             .AnyAsync(a => a.ToolId == tool.Id && a.ReleasedAtUtc == null, cancellationToken);
-        return ToolResponse.From(tool, hasActiveAssignment);
+        return ToolResponse.From(tool, hasActiveAssignment, db.VersionOf(tool));
     }
 }
 
@@ -63,16 +70,27 @@ public static class UpdateToolEndpoint
             .WithName("UpdateTool")
             .WithSummary("Replaces a tool's description (Supervisor or Admin).")
             .WithDescription("ToolNumber, CurrentWear and Status are not editable here; use PATCH for the status. " +
-                "409 Concurrency.Conflict when the tool's status changed (e.g. it was assigned) while the request ran.")
+                "If-Match must carry the ETag of the version you edited: 428 without it, 412 when the tool has " +
+                "changed since. 409 Concurrency.Conflict when it changed while the request ran.")
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired);
 
     private static async Task<Results<Ok<ToolResponse>, ProblemHttpResult>> HandleAsync(
         int id,
         UpdateToolRequest request,
+        [FromHeader(Name = "If-Match")] string? ifMatch,
         IHandler<UpdateToolCommand, ToolResponse?> handler,
-        CancellationToken cancellationToken) =>
-        await handler.HandleAsync(new UpdateToolCommand(id, request), cancellationToken) is { } tool
+        CancellationToken cancellationToken)
+    {
+        if (VersionPrecondition.FromHeader(ifMatch) is not { } precondition)
+        {
+            return VersionPrecondition.Missing();
+        }
+
+        return await handler.HandleAsync(new UpdateToolCommand(id, request, precondition), cancellationToken) is { } tool
             ? TypedResults.Ok(tool)
             : NotFoundProblem.For("Tool", id);
+    }
 }

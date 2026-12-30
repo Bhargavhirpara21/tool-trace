@@ -25,10 +25,12 @@ public class ToolConcurrencyTests
     }
 
     [Fact]
-    public void The_token_needs_no_schema_change()
+    public void A_tool_also_carries_a_rowversion_for_edits_based_on_an_older_copy()
     {
-        // Phase 1 deliberately adds no rowversion column (build guide WP1.5); the existing Status column is the token.
-        Assert.DoesNotContain(ToolEntity().GetProperties(), property => property.IsConcurrencyToken && property.ValueGenerated != ValueGenerated.Never);
+        IProperty rowVersion = ToolEntity().FindProperty(RowVersions.PropertyName)!;
+
+        Assert.True(rowVersion.IsConcurrencyToken);
+        Assert.Equal(ValueGenerated.OnAddOrUpdate, rowVersion.ValueGenerated);
     }
 
     private static IEntityType ToolEntity()
