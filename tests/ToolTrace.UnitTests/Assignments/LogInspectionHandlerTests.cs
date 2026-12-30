@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Features.Inspections;
+using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Inspections;
+using ToolTrace.Domain.Tools;
 using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.UnitTests.Assignments;
@@ -18,7 +20,7 @@ public sealed class LogInspectionHandlerTests
     {
         (int toolId, _) = await _store.SeedAsync();
 
-        InspectionResponse? response = await LogAsync(new LogInspectionCommand(toolId, 0.125m, true, "  ok  ", InMemoryToolTraceDb.ActingUserId));
+        LogInspectionResponse? response = await LogAsync(new LogInspectionCommand(toolId, 0.125m, true, "  ok  ", InMemoryToolTraceDb.ActingUserId));
 
         Assert.NotNull(response);
         await using ToolTraceDbContext db = _store.CreateContext();
@@ -33,11 +35,46 @@ public sealed class LogInspectionHandlerTests
     [Fact]
     public async Task An_inspection_of_a_missing_tool_records_nothing()
     {
-        InspectionResponse? response = await LogAsync(new LogInspectionCommand(404, 0.1m, true, null, InMemoryToolTraceDb.ActingUserId));
+        LogInspectionResponse? response = await LogAsync(new LogInspectionCommand(404, 0.1m, true, null, InMemoryToolTraceDb.ActingUserId));
 
         Assert.Null(response);
         await using ToolTraceDbContext db = _store.CreateContext();
         Assert.False(await db.InspectionRecords.AnyAsync());
+    }
+
+    [Theory]
+    [InlineData(0.299, ToolStatus.Available, ToolStatus.Available)] // below the limit of 0.3
+    [InlineData(0.3, ToolStatus.Available, ToolStatus.Worn)] // exactly at it
+    [InlineData(0.45, ToolStatus.Available, ToolStatus.Worn)]
+    [InlineData(0.45, ToolStatus.InUse, ToolStatus.Worn)] // mounted: flagged all the same
+    [InlineData(0.1, ToolStatus.Worn, ToolStatus.Worn)] // a lower reading does not put it back into service
+    public async Task The_measured_wear_becomes_the_tools_wear_and_the_limit_flags_it_worn(
+        decimal wear, ToolStatus before, ToolStatus after)
+    {
+        (int toolId, _) = await _store.SeedAsync(before, assigned: before == ToolStatus.InUse);
+
+        LogInspectionResponse? response = await LogAsync(
+            new LogInspectionCommand(toolId, wear, false, null, InMemoryToolTraceDb.ActingUserId));
+
+        Assert.Equal(after, response!.ToolStatus);
+        await using ToolTraceDbContext db = _store.CreateContext();
+        Tool tool = await db.Tools.SingleAsync();
+        Assert.Equal(after, tool.Status);
+        Assert.Equal(wear, tool.CurrentWear);
+    }
+
+    [Fact]
+    public async Task A_retired_tool_refuses_an_inspection_and_nothing_is_recorded()
+    {
+        (int toolId, _) = await _store.SeedAsync(ToolStatus.Retired);
+
+        DomainRuleViolationException refused = await Assert.ThrowsAsync<DomainRuleViolationException>(() =>
+            LogAsync(new LogInspectionCommand(toolId, 0.1m, true, null, InMemoryToolTraceDb.ActingUserId)));
+
+        Assert.Equal(ToolRules.Retired, refused.Rule);
+        await using ToolTraceDbContext db = _store.CreateContext();
+        Assert.False(await db.InspectionRecords.AnyAsync());
+        Assert.Equal(0m, (await db.Tools.SingleAsync()).CurrentWear);
     }
 
     [Theory]
@@ -57,7 +94,7 @@ public sealed class LogInspectionHandlerTests
         Assert.Empty(forbidden);
     }
 
-    private async Task<InspectionResponse?> LogAsync(LogInspectionCommand command)
+    private async Task<LogInspectionResponse?> LogAsync(LogInspectionCommand command)
     {
         await using ToolTraceDbContext db = _store.CreateContext();
         LogInspectionHandler handler = new(db, _store.Clock);

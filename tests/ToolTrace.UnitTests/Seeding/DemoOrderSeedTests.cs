@@ -78,6 +78,7 @@ public class DemoOrderSeedTests
     {
         Assert.Null(Order(19).Machine);
         Assert.Equal(0, Order(20).Quantity);
+        Assert.NotNull(Order(20).Machine); // so releasing it fails on the quantity, not on a missing machine
         Assert.Equal(OrderStatus.Draft, Order(19).Status);
         Assert.Equal(OrderStatus.Draft, Order(20).Status);
     }

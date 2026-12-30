@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Features.Orders;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Machines;
@@ -107,7 +108,8 @@ public sealed class OrderHandlerTests
 
         DomainRuleViolationException violation = await Assert.ThrowsAsync<DomainRuleViolationException>(() =>
             new UpdateOrderHandler(db).HandleAsync(
-                new UpdateOrderCommand(id, new UpdateOrderRequest(null, null, null, 99, null, null, null)), CancellationToken.None));
+                new UpdateOrderCommand(id, new UpdateOrderRequest(null, null, null, 99, null, null), VersionPrecondition.Any),
+                CancellationToken.None));
 
         Assert.Equal(OrderRules.NotEditable, violation.Rule);
         Assert.Equal(10, (await ReloadAsync(id)).Quantity);
@@ -120,7 +122,8 @@ public sealed class OrderHandlerTests
         await using ToolTraceDbContext db = _db.CreateContext();
 
         UpdateOrderResult result = await new UpdateOrderHandler(db).HandleAsync(
-            new UpdateOrderCommand(id, new UpdateOrderRequest(null, null, "Rush job", 25, OrderPriority.Urgent, null, null)),
+            new UpdateOrderCommand(
+                id, new UpdateOrderRequest(null, null, "Rush job", 25, OrderPriority.Urgent, null), VersionPrecondition.Any),
             CancellationToken.None);
 
         Assert.NotNull(result.Order);
@@ -136,7 +139,9 @@ public sealed class OrderHandlerTests
         await using ToolTraceDbContext db = _db.CreateContext();
 
         UpdateOrderResult result = await new UpdateOrderHandler(db).HandleAsync(
-            new UpdateOrderCommand(id, new UpdateOrderRequest(null, null, null, null, null, null, 999)), CancellationToken.None);
+            new UpdateOrderCommand(
+                id, new UpdateOrderRequest(null, null, null, null, null, null) { MachineId = 999 }, VersionPrecondition.Any),
+            CancellationToken.None);
 
         Assert.Equal("Machine 999 does not exist.", result.MachineError);
     }

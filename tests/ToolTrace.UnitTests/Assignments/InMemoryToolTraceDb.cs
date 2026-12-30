@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using ToolTrace.Domain.Assignments;
@@ -83,6 +84,8 @@ public sealed class InMemoryToolTraceDb : SaveChangesInterceptor
         _racingWrite = null;
         _saveError = null;
 
+        SimulateRowVersions(eventData.Context!);
+
         if (racingWrite is not null)
         {
             await using ToolTraceDbContext other = CreateContext();
@@ -91,6 +94,19 @@ public sealed class InMemoryToolTraceDb : SaveChangesInterceptor
         }
 
         return saveError is null ? result : throw saveError;
+    }
+
+    // The in-memory provider does not generate rowversions; give every written row a new one, as SQL Server does.
+    private static void SimulateRowVersions(DbContext context)
+    {
+        foreach (EntityEntry entry in context.ChangeTracker.Entries())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified &&
+                entry.Metadata.FindProperty(RowVersions.PropertyName) is not null)
+            {
+                entry.Property(RowVersions.PropertyName).CurrentValue = Guid.NewGuid().ToByteArray();
+            }
+        }
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

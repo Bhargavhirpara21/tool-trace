@@ -62,7 +62,7 @@ public sealed class CreateMachineHandler(ToolTraceDbContext db) : IHandler<Creat
             throw Duplicate(request.MachineNumber);
         }
 
-        return MachineResponse.From(machine, activeToolCount: 0);
+        return MachineResponse.From(machine, activeToolCount: 0, db.VersionOf(machine));
     }
 
     private static DomainRuleViolationException Duplicate(string machineNumber) =>

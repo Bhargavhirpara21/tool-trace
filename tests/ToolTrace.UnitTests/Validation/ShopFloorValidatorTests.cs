@@ -11,7 +11,7 @@ public sealed class ShopFloorValidatorTests
     private static readonly CreateOrderRequest ValidOrder = new(
         "PO-2026-0021", "P-4711", "Bracket, 2 setups", 25, OrderPriority.High, new DateOnly(2026, 11, 30), MachineId: 3);
 
-    private static readonly UpdateOrderRequest NoChanges = new(null, null, null, null, null, null, null);
+    private static readonly UpdateOrderRequest NoChanges = new(null, null, null, null, null, null);
 
     [Fact]
     public void A_complete_order_is_valid() => Assert.True(new CreateOrderValidator().Validate(ValidOrder).IsValid);

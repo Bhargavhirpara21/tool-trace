@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Domain.Users;
 
 namespace ToolTrace.UnitTests.Api;
@@ -140,6 +141,19 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("Quantity", out _));
+    }
+
+    [Theory]
+    [InlineData("PATCH", "/api/orders/1", """{"quantity":5}""")]
+    [InlineData("PUT", "/api/tools/1", """{"name":"Drill","type":"Drill","diameterMm":6,"maxWearLimit":0.3,"storageBin":"A-01"}""")]
+    [InlineData("PUT", "/api/machines/1", """{"name":"Mill","type":"Mill","status":"Idle","location":"Hall A"}""")]
+    public async Task A_write_that_replaces_fields_without_if_match_is_a_428_problem(string method, string path, string json)
+    {
+        using HttpResponseMessage response = await SendCoreAsync(method, path, RoleNames.Supervisor,
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.PreconditionRequired);
+        Assert.Equal(VersionPrecondition.RequiredDetail, problem.RootElement.GetProperty("detail").GetString());
     }
 
     private Task<HttpResponseMessage> SendAsync(string method, string path, string role, object? body = null) =>

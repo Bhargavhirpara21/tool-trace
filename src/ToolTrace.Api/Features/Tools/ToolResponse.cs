@@ -1,6 +1,9 @@
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Paging;
 using ToolTrace.Domain.Tools;
+using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Tools;
 
@@ -16,6 +19,7 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="Status">Lifecycle status; changed only through <c>PATCH /api/tools/{id}</c>.</param>
 /// <param name="StorageBin">Home storage location.</param>
 /// <param name="HasActiveAssignment">Whether the tool is currently mounted on a machine.</param>
+/// <param name="Version">Changes on every write; send it back as the <c>If-Match</c> ETag when you edit the tool.</param>
 public sealed record ToolResponse(
     int Id,
     string ToolNumber,
@@ -27,7 +31,8 @@ public sealed record ToolResponse(
     decimal CurrentWear,
     ToolStatus Status,
     string StorageBin,
-    bool HasActiveAssignment)
+    bool HasActiveAssignment,
+    string Version) : IVersionedResource
 {
     /// <summary>
     /// Entity to DTO inside the SQL statement. <see cref="HasActiveAssignment"/> becomes an <c>EXISTS</c> subquery of
@@ -44,10 +49,11 @@ public sealed record ToolResponse(
         tool.CurrentWear,
         tool.Status,
         tool.StorageBin,
-        tool.Assignments.Any(assignment => assignment.ReleasedAtUtc == null));
+        tool.Assignments.Any(assignment => assignment.ReleasedAtUtc == null),
+        Convert.ToBase64String(EF.Property<byte[]>(tool, RowVersions.PropertyName)));
 
     /// <summary>The DTO of a tool that is already in memory, together with the assignment fact it cannot know.</summary>
-    public static ToolResponse From(Tool tool, bool hasActiveAssignment) => new(
+    public static ToolResponse From(Tool tool, bool hasActiveAssignment, string version) => new(
         tool.Id,
         tool.ToolNumber,
         tool.Name,
@@ -58,7 +64,8 @@ public sealed record ToolResponse(
         tool.CurrentWear,
         tool.Status,
         tool.StorageBin,
-        hasActiveAssignment);
+        hasActiveAssignment,
+        version);
 }
 
 /// <summary>The columns <c>GET /api/tools</c> can be sorted by; the default is <c>toolNumber</c>.</summary>

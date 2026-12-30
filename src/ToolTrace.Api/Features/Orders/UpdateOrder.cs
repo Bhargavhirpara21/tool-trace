@@ -1,7 +1,10 @@
 using FluentValidation;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
@@ -11,8 +14,9 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Orders;
 
 /// <summary>
-/// Body of <c>PATCH /api/orders/{id}</c>: every field is optional and an omitted (or null) field stays unchanged.
-/// Status is not here; it changes only through the transition endpoints.
+/// Body of <c>PATCH /api/orders/{id}</c>: every field is optional and an omitted field stays unchanged. A null field
+/// stays unchanged too, except <c>machineId</c>, where null takes the order off its machine. Status is not here; it
+/// changes only through the transition endpoints.
 /// </summary>
 /// <param name="OrderNumber">New business key.</param>
 /// <param name="PartNumber">New part number.</param>
@@ -20,17 +24,33 @@ namespace ToolTrace.Api.Features.Orders;
 /// <param name="Quantity">New quantity (0 allowed in Draft).</param>
 /// <param name="Priority">New priority.</param>
 /// <param name="DueDate">New due date.</param>
-/// <param name="MachineId">New machine.</param>
 public sealed record UpdateOrderRequest(
     string? OrderNumber,
     string? PartNumber,
     string? Description,
     int? Quantity,
     OrderPriority? Priority,
-    DateOnly? DueDate,
-    int? MachineId);
+    DateOnly? DueDate)
+{
+    private readonly int? _machineId;
 
-public sealed record UpdateOrderCommand(int Id, UpdateOrderRequest Changes);
+    /// <summary>New machine; null removes the machine. Leave it out to keep the current one.</summary>
+    public int? MachineId
+    {
+        get => _machineId;
+        init
+        {
+            _machineId = value;
+            HasMachineId = true;
+        }
+    }
+
+    /// <summary>Whether the request named <c>machineId</c> at all: an explicit null differs from an omitted field.</summary>
+    [JsonIgnore]
+    public bool HasMachineId { get; private init; }
+}
+
+public sealed record UpdateOrderCommand(int Id, UpdateOrderRequest Changes, VersionPrecondition Precondition);
 
 /// <summary>The updated order; otherwise whether it was missing or why the machine was refused.</summary>
 public sealed record UpdateOrderResult(OrderResponse? Order, bool NotFound, string? MachineError);
@@ -70,6 +90,7 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
             return new UpdateOrderResult(null, NotFound: true, null);
         }
 
+        request.Precondition.Require("order", db.VersionOf(order));
         order.EnsureEditable();
         UpdateOrderRequest changes = request.Changes;
 
@@ -84,7 +105,8 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
             return new UpdateOrderResult(null, NotFound: false, $"Machine {machineId} does not exist.");
         }
 
-        // An omitted field keeps its value; a blank description clears it (the domain stores blank as none).
+        // An omitted field keeps its value; a blank description clears it (the domain stores blank as none), and so
+        // does a machineId of null.
         order.UpdateDetails(
             changes.OrderNumber ?? order.OrderNumber,
             changes.PartNumber ?? order.PartNumber,
@@ -92,7 +114,7 @@ public sealed class UpdateOrderHandler(ToolTraceDbContext db) : IHandler<UpdateO
             changes.Quantity ?? order.Quantity,
             changes.Priority ?? order.Priority,
             changes.DueDate ?? order.DueDate,
-            changes.MachineId ?? order.MachineId);
+            changes.HasMachineId ? changes.MachineId : order.MachineId);
 
         try
         {
@@ -126,18 +148,29 @@ public static class UpdateOrderEndpoint
             .RequireAuthorization(AuthPolicies.Supervisor)
             .WithName("UpdateOrder")
             .WithSummary("Edits a Draft order; omitted fields stay unchanged (Supervisor or Admin).")
-            .WithDescription("400 when a field is invalid or the machine does not exist, 404 when the order does not " +
-                "exist, 409 when the order is no longer a Draft (Order.NotEditable) or the OrderNumber is taken.")
+            .WithDescription("If-Match must carry the ETag of the version you edited: 428 without it, 412 when the " +
+                "order has changed since. 400 when a field is invalid or the machine does not exist, 404 when the " +
+                "order does not exist, 409 when the order is no longer a Draft (Order.NotEditable) or the " +
+                "OrderNumber is taken. A machineId of null takes the order off its machine.")
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired);
 
     private static async Task<Results<Ok<OrderResponse>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         int id,
         UpdateOrderRequest request,
+        [FromHeader(Name = "If-Match")] string? ifMatch,
         IHandler<UpdateOrderCommand, UpdateOrderResult> handler,
         CancellationToken cancellationToken)
     {
-        UpdateOrderResult result = await handler.HandleAsync(new UpdateOrderCommand(id, request), cancellationToken);
+        if (VersionPrecondition.FromHeader(ifMatch) is not { } precondition)
+        {
+            return VersionPrecondition.Missing();
+        }
+
+        UpdateOrderResult result = await handler.HandleAsync(
+            new UpdateOrderCommand(id, request, precondition), cancellationToken);
 
         if (result.NotFound)
         {

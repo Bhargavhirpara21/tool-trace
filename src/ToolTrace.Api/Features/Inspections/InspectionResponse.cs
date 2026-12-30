@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using ToolTrace.Api.Common.Paging;
 using ToolTrace.Domain.Inspections;
+using ToolTrace.Domain.Tools;
 
 namespace ToolTrace.Api.Features.Inspections;
 
@@ -44,6 +45,44 @@ public sealed record InspectionResponse(
             inspection.Notes,
             inspection.MeasuredByUserId,
             inspection.MeasuredAtUtc);
+    }
+}
+
+/// <summary>The recorded inspection, and what it did to the tool.</summary>
+/// <param name="Id">Database id of the record.</param>
+/// <param name="ToolId">The inspected tool.</param>
+/// <param name="MeasuredWear">Measured flank wear (mm).</param>
+/// <param name="Passed">Whether the tool passed the inspection.</param>
+/// <param name="Notes">Free text, or null.</param>
+/// <param name="MeasuredByUserId">Who measured (from the access token).</param>
+/// <param name="MeasuredAtUtc">When the measurement was recorded (UTC, set by the server).</param>
+/// <param name="ToolStatus">The tool's status now; Worn when the measurement reached its limit.</param>
+/// <param name="ToolCurrentWear">The tool's current wear now (mm).</param>
+public sealed record LogInspectionResponse(
+    int Id,
+    int ToolId,
+    decimal MeasuredWear,
+    bool Passed,
+    string? Notes,
+    string MeasuredByUserId,
+    DateTime MeasuredAtUtc,
+    ToolStatus ToolStatus,
+    decimal ToolCurrentWear)
+{
+    public static LogInspectionResponse From(InspectionRecord inspection, Tool tool)
+    {
+        ArgumentNullException.ThrowIfNull(inspection);
+        ArgumentNullException.ThrowIfNull(tool);
+        return new LogInspectionResponse(
+            inspection.Id,
+            inspection.ToolId,
+            inspection.MeasuredWear,
+            inspection.Passed,
+            inspection.Notes,
+            inspection.MeasuredByUserId,
+            inspection.MeasuredAtUtc,
+            tool.Status,
+            tool.CurrentWear);
     }
 }
 

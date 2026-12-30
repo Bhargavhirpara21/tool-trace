@@ -42,6 +42,7 @@ public sealed class NotFoundContractTests(NotFoundContractTests.StubbedApp app) 
         if (method == "PATCH")
         {
             request.Content = JsonContent.Create(new { quantity = 5 });
+            request.Headers.TryAddWithoutValidation("If-Match", "\"any-version\"");
         }
 
         using HttpResponseMessage response = await app.Client.SendAsync(request);

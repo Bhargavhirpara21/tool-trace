@@ -1,4 +1,5 @@
 using ToolTrace.Domain.Assignments;
+using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Orders;
 
 namespace ToolTrace.Domain.Machines;
@@ -24,4 +25,21 @@ public class Machine
     public ICollection<ToolAssignment> Assignments { get; } = [];
 
     public ICollection<ProductionOrder> ProductionOrders { get; } = [];
+
+    /// <summary>
+    /// A machine that is running an order cannot go into Maintenance: finish, reject or cancel the order first.
+    /// Throws <see cref="DomainRuleViolationException"/> (<see cref="MachineRules.OrderInProgress"/>, 409). A machine
+    /// already in Maintenance keeps its status.
+    /// </summary>
+    /// <param name="target">The status about to be set.</param>
+    /// <param name="hasOrderInProgress">Whether an order in state InProgress is assigned to this machine.</param>
+    public void EnsureCanChangeStatusTo(MachineStatus target, bool hasOrderInProgress)
+    {
+        if (target == MachineStatus.Maintenance && Status != MachineStatus.Maintenance && hasOrderInProgress)
+        {
+            throw new DomainRuleViolationException(MachineRules.OrderInProgress,
+                $"Machine {MachineNumber} is running a production order and cannot go into Maintenance; finish or " +
+                "cancel the order first.");
+        }
+    }
 }

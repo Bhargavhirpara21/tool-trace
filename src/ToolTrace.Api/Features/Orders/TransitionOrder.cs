@@ -54,16 +54,22 @@ public sealed class TransitionOrderHandler(ToolTraceDbContext db, IClock clock)
             return null;
         }
 
-        MachineStatus? machineStatus = request.Trigger == OrderTrigger.Start && order.MachineId is { } machineId
-            ? await db.Machines.Where(m => m.Id == machineId).Select(m => (MachineStatus?)m.Status)
-                .SingleOrDefaultAsync(cancellationToken)
+        Machine? machine = request.Trigger == OrderTrigger.Start && order.MachineId is { } machineId
+            ? await db.Machines.SingleOrDefaultAsync(m => m.Id == machineId, cancellationToken)
             : null;
 
         order.Transition(
             request.Trigger,
             request.ActorRoles,
-            new TransitionContext { MachineStatus = machineStatus, Reason = request.Reason },
+            new TransitionContext { MachineStatus = machine?.Status, Reason = request.Reason },
             clock);
+
+        if (machine is not null)
+        {
+            // Writes the machine row unchanged, checked against its rowversion: a machine put into Maintenance
+            // while this request runs makes the save fail (409), and the reverse order does too (UpdateMachine).
+            db.Entry(machine).Property(m => m.Status).IsModified = true;
+        }
 
         await db.SaveChangesAsync(cancellationToken);
 

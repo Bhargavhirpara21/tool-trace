@@ -66,7 +66,7 @@ public sealed class CreateToolHandler(ToolTraceDbContext db) : IHandler<CreateTo
             throw Duplicate(request.ToolNumber);
         }
 
-        return ToolResponse.From(tool, hasActiveAssignment: false);
+        return ToolResponse.From(tool, hasActiveAssignment: false, db.VersionOf(tool));
     }
 
     private static DomainRuleViolationException Duplicate(string toolNumber) =>
