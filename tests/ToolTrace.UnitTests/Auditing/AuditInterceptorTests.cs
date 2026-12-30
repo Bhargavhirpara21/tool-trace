@@ -144,6 +144,27 @@ public sealed class AuditInterceptorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_soft_delete_is_recorded_as_a_deletion_with_what_changed()
+    {
+        Tool added = await _db.AddToolAsync("DR-0010");
+
+        await using (ToolTraceDbContext context = _db.CreateContext())
+        {
+            Tool tool = await context.Tools.SingleAsync(t => t.Id == added.Id);
+            tool.SoftDelete(SqliteAuditDb.ActorId, SqliteAuditDb.Now, hasActiveAssignment: false);
+            await context.SaveChangesAsync();
+        }
+
+        AuditEntry entry = (await _db.AuditRowsAsync())[^1];
+        Assert.Equal(AuditAction.Deleted, entry.Action);
+        using JsonDocument json = JsonDocument.Parse(entry.ChangesJson!);
+        Assert.True(json.RootElement.GetProperty("IsDeleted").GetProperty("to").GetBoolean());
+        await using ToolTraceDbContext read = _db.CreateContext();
+        Assert.False(await read.Tools.AnyAsync(t => t.Id == added.Id));
+        Assert.True(await read.Tools.IgnoreQueryFilters().AnyAsync(t => t.Id == added.Id));
+    }
+
+    [Fact]
     public async Task One_save_with_several_entities_writes_one_row_each_with_resolved_foreign_keys()
     {
         await using (ToolTraceDbContext context = _db.CreateContext())

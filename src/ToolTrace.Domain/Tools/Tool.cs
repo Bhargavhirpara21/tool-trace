@@ -8,7 +8,7 @@ using ToolTrace.Domain.Machines;
 namespace ToolTrace.Domain.Tools;
 
 /// <summary>A physical cutting tool in inventory (PRD §5.1).</summary>
-public class Tool
+public class Tool : ISoftDeletable
 {
     public int Id { get; set; }
 
@@ -34,6 +34,15 @@ public class Tool
 
     /// <summary>Home storage location, e.g. <c>A-01</c>.</summary>
     public required string StorageBin { get; set; }
+
+    /// <inheritdoc />
+    public bool IsDeleted { get; private set; }
+
+    /// <inheritdoc />
+    public DateTime? DeletedAtUtc { get; private set; }
+
+    /// <inheritdoc />
+    public string? DeletedByUserId { get; private set; }
 
     /// <summary>Every assignment of this tool to a machine; at most one is open (FR-4.3).</summary>
     public ICollection<ToolAssignment> Assignments { get; } = [];
@@ -169,6 +178,27 @@ public class Tool
             MeasuredByUserId = measuredByUserId,
             MeasuredAtUtc = measuredAtUtc,
         };
+    }
+
+    /// <summary>
+    /// FR-2.5: takes the tool out of the inventory without losing its history. A mounted tool refuses (409): release
+    /// it first, so the machine never shows a tool that no longer exists.
+    /// </summary>
+    /// <param name="deletedByUserId">Identity user id of the actor.</param>
+    /// <param name="deletedAtUtc">The moment of deletion, in UTC.</param>
+    /// <param name="hasActiveAssignment">Whether an assignment without <c>ReleasedAtUtc</c> exists for this tool.</param>
+    public void SoftDelete(string deletedByUserId, DateTime deletedAtUtc, bool hasActiveAssignment)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deletedByUserId);
+        if (hasActiveAssignment)
+        {
+            throw new DomainRuleViolationException(ToolRules.DeleteWhileAssigned,
+                $"Tool {ToolNumber} is mounted on a machine; release it before deleting it.");
+        }
+
+        IsDeleted = true;
+        DeletedAtUtc = deletedAtUtc;
+        DeletedByUserId = deletedByUserId;
     }
 
     // The lifecycle: Retired is terminal; InUse comes only from an assignment (WP1.5); a mounted tool can become Worn

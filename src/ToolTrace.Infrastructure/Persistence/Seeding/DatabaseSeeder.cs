@@ -81,7 +81,8 @@ public sealed class DatabaseSeeder(
     {
         await SeedDemoAsync(cancellationToken);
 
-        List<string> existingTools = await db.Tools.AsNoTracking()
+        // Deleted tools count as present: a re-run must not bring a deleted sample back.
+        List<string> existingTools = await db.Tools.IgnoreQueryFilters().AsNoTracking()
             .Where(t => t.ToolNumber.StartsWith(PerfDataset.ToolNumberPrefix))
             .Select(t => t.ToolNumber)
             .ToListAsync(cancellationToken);
@@ -145,7 +146,8 @@ public sealed class DatabaseSeeder(
             AuditEntries: await db.AuditEntries.CountAsync(cancellationToken));
 
     private async Task<bool> ContainsDomainDataAsync(CancellationToken ct) =>
-        await db.Tools.AnyAsync(ct) || await db.Machines.AnyAsync(ct) || await db.ProductionOrders.AnyAsync(ct);
+        await db.Tools.IgnoreQueryFilters().AnyAsync(ct) || await db.Machines.AnyAsync(ct)
+        || await db.ProductionOrders.AnyAsync(ct);
 
     private async Task InsertInOrderAsync<T>(IEnumerable<T> entities, CancellationToken ct)
         where T : class

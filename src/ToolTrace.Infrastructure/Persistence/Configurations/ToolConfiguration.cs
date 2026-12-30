@@ -1,14 +1,22 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolTrace.Domain.Tools;
+using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Infrastructure.Persistence.Configurations;
 
 internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
 {
+    /// <summary>The rows a query sees by default; indexes on them are filtered to the same rows.</summary>
+    private const string LiveRows = "[IsDeleted] = 0";
+
     public void Configure(EntityTypeBuilder<Tool> builder)
     {
-        builder.ToTable("Tools");
+        // Deleted means all three say so: a deleted row without its when and who could not be explained.
+        builder.ToTable("Tools", t => t.HasCheckConstraint("CK_Tools_SoftDelete",
+            "([IsDeleted] = 0 AND [DeletedAtUtc] IS NULL AND [DeletedByUserId] IS NULL) OR " +
+            "([IsDeleted] = 1 AND [DeletedAtUtc] IS NOT NULL AND [DeletedByUserId] IS NOT NULL)"));
         builder.HasKey(t => t.Id);
 
         builder.Property(t => t.ToolNumber).HasMaxLength(32).IsRequired();
@@ -37,12 +45,22 @@ internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
         builder.Property(t => t.MaxWearLimit).HasPrecision(6, 3);
         builder.Property(t => t.CurrentWear).HasPrecision(6, 3);
 
-        // FR-2.1, database half: the validator gives a friendly message, this index gives the guarantee.
-        builder.HasIndex(t => t.ToolNumber).IsUnique();
+        // FR-2.5: a deleted tool disappears from every query that does not ask for it (IgnoreQueryFilters).
+        builder.HasQueryFilter(t => !t.IsDeleted);
+        builder.Property(t => t.DeletedByUserId).HasMaxLength(WellKnownUserIds.MaxLength);
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(t => t.DeletedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // FR-2.1, database half: the validator gives a friendly message, this index gives the guarantee. Filtered to
+        // live tools, so a deleted one does not hold its number forever.
+        builder.HasIndex(t => t.ToolNumber).IsUnique().HasFilter(LiveRows);
 
         // The busiest list query: "tools in this status, most worn first". The included columns are the rest of what
         // the list selects, so a page is answered from the index alone, with no lookup into the table per row.
         builder.HasIndex(t => new { t.Status, t.CurrentWear }, "IX_Tools_Status_CurrentWear")
+            .HasFilter(LiveRows)
             .IncludeProperties(
                 nameof(Tool.ToolNumber),
                 nameof(Tool.Name),

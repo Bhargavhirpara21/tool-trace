@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using ToolTrace.Domain.Auditing;
+using ToolTrace.Domain.Common;
 
 namespace ToolTrace.Infrastructure.Auditing;
 
@@ -76,7 +77,11 @@ internal sealed class AuditDraft
                     return null;
                 }
 
-                AuditAction action = before.ContainsKey(StatusPropertyName) ? AuditAction.StatusChanged : AuditAction.Updated;
+                // To the reader of the log a soft delete is a delete, although the row is only updated (FR-9.1).
+                AuditAction action = entry.Entity is ISoftDeletable { IsDeleted: true }
+                        && before.ContainsKey(nameof(ISoftDeletable.IsDeleted))
+                    ? AuditAction.Deleted
+                    : before.ContainsKey(StatusPropertyName) ? AuditAction.StatusChanged : AuditAction.Updated;
                 return new AuditDraft(entry, action, KeyOf(entry), values: null, originalValues: before);
 
             default:
@@ -87,15 +92,13 @@ internal sealed class AuditDraft
     /// <summary>Builds the audit row once the change has been written.</summary>
     public AuditEntry Complete(string userId, DateTime timestampUtc)
     {
-        object changes = Action switch
-        {
-            AuditAction.Created => ValuesOf(_entry, original: false),
-            AuditAction.Deleted => _values!,
-            _ => _originalValues!.ToDictionary(
+        // By what was captured, not by the action: a soft delete is recorded as Deleted but is an update of the row.
+        object changes = _originalValues is { } before
+            ? before.ToDictionary(
                 pair => pair.Key,
                 pair => new { from = Normalize(pair.Value), to = Normalize(_entry.Property(pair.Key).CurrentValue) },
-                StringComparer.Ordinal),
-        };
+                StringComparer.Ordinal)
+            : _values ?? ValuesOf(_entry, original: false);
 
         return new AuditEntry
         {

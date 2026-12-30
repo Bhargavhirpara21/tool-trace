@@ -511,9 +511,19 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasPrecision(6, 3)
                         .HasColumnType("decimal(6,3)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<decimal>("DiameterMm")
                         .HasPrecision(6, 3)
                         .HasColumnType("decimal(6,3)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("MaxWearLimit")
                         .HasPrecision(6, 3)
@@ -553,14 +563,21 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ToolNumber")
-                        .IsUnique();
+                    b.HasIndex("DeletedByUserId");
 
-                    b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear");
+                    b.HasIndex("ToolNumber")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear")
+                        .HasFilter("[IsDeleted] = 0");
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear"), new[] { "ToolNumber", "Name", "Type", "DiameterMm", "Coating", "MaxWearLimit", "StorageBin", "RowVersion" });
 
-                    b.ToTable("Tools", (string)null);
+                    b.ToTable("Tools", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Tools_SoftDelete", "([IsDeleted] = 0 AND [DeletedAtUtc] IS NULL AND [DeletedByUserId] IS NULL) OR ([IsDeleted] = 1 AND [DeletedAtUtc] IS NOT NULL AND [DeletedByUserId] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ToolTrace.Infrastructure.Identity.ApplicationUser", b =>
@@ -818,6 +835,14 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_ProductionOrders_Machines_MachineId");
 
                     b.Navigation("Machine");
+                });
+
+            modelBuilder.Entity("ToolTrace.Domain.Tools.Tool", b =>
+                {
+                    b.HasOne("ToolTrace.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ToolTrace.Infrastructure.Identity.RefreshToken", b =>

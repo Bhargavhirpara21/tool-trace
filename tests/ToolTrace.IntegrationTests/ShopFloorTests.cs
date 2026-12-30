@@ -108,7 +108,8 @@ public sealed class ShopFloorTests(SqlServerApp app)
             new Uri($"/api/v1/tools/{tool.Id}/assignments/current/release", UriKind.Relative), content: null);
         Assert.Equal(HttpStatusCode.OK, released.StatusCode);
 
-        using HttpResponseMessage refused = await admin.DeleteAsync(new Uri($"/api/v1/tools/{tool.Id}", UriKind.Relative));
+        using HttpResponseMessage refused =
+            await admin.DeleteAsync(new Uri($"/api/v1/tools/{tool.Id}/permanent", UriKind.Relative));
 
         Assert.Equal(ToolRules.HasHistory, await RuleOfAsync(refused));
     }

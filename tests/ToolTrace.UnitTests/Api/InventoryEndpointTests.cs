@@ -8,8 +8,9 @@ namespace ToolTrace.UnitTests.Api;
 
 /// <summary>
 /// The tool and machine slices on the real pipeline, up to the point where a handler would touch the database:
-/// who may call what (FR-1.2 policies: read any role, write Supervisor, delete Admin) and which requests the
-/// validation filter rejects with 400 (whitelisted sort, page bounds, body shape). Nothing here reaches a handler.
+/// who may call what (FR-1.2 policies: read any role, write and soft-delete Supervisor, hard delete Admin) and
+/// which requests the validation filter rejects with 400 (whitelisted sort, page bounds, body shape). Nothing here
+/// reaches a handler.
 /// </summary>
 public sealed class InventoryEndpointTests(ProductionPipelineApp app) : IClassFixture<ProductionPipelineApp>
 {
@@ -37,7 +38,8 @@ public sealed class InventoryEndpointTests(ProductionPipelineApp app) : IClassFi
     [InlineData("PUT", "/api/v1/tools/1", RoleNames.Operator)]
     [InlineData("PATCH", "/api/v1/tools/1", RoleNames.Operator)]
     [InlineData("DELETE", "/api/v1/tools/1", RoleNames.Operator)]
-    [InlineData("DELETE", "/api/v1/tools/1", RoleNames.Supervisor)]
+    [InlineData("DELETE", "/api/v1/tools/1/permanent", RoleNames.Operator)]
+    [InlineData("DELETE", "/api/v1/tools/1/permanent", RoleNames.Supervisor)]
     [InlineData("POST", "/api/v1/machines", RoleNames.Operator)]
     [InlineData("PUT", "/api/v1/machines/1", RoleNames.Operator)]
     [InlineData("DELETE", "/api/v1/machines/1", RoleNames.Operator)]
