@@ -15,7 +15,7 @@ public sealed class WriteConflictTests(SqlServerApp app)
     {
         using HttpClient supervisor = await app.AsSupervisorAsync();
         ToolResponse created = await supervisor.CreateToolAsync();
-        string path = $"/api/tools/{created.Id}";
+        string path = $"/api/v1/tools/{created.Id}";
 
         using HttpResponseMessage read = await supervisor.GetAsync(new Uri(path, UriKind.Relative));
         Assert.Equal($"\"{created.Version}\"", read.Headers.ETag?.Tag);
@@ -38,7 +38,7 @@ public sealed class WriteConflictTests(SqlServerApp app)
         ToolResponse tool = await supervisor.CreateToolAsync();
 
         HttpResponseMessage[] answers = await Task.WhenAll(Enumerable.Range(1, 6).Select(n =>
-            supervisor.SendIfMatchAsync(HttpMethod.Put, $"/api/tools/{tool.Id}", Edit($"Edit {n}"), tool.Version)));
+            supervisor.SendIfMatchAsync(HttpMethod.Put, $"/api/v1/tools/{tool.Id}", Edit($"Edit {n}"), tool.Version)));
 
         Assert.Single(answers, response => response.StatusCode == HttpStatusCode.OK);
         Assert.All(answers.Where(response => response.StatusCode != HttpStatusCode.OK), response =>
@@ -53,16 +53,16 @@ public sealed class WriteConflictTests(SqlServerApp app)
         OrderResponse order = await supervisor.CreateOrderAsync(machine.Id);
         object renamed = new { name = "Renamed", type = "Mill", status = "Idle", location = "Hall T" };
 
-        await supervisor.SendIfMatchAsync(HttpMethod.Put, $"/api/machines/{machine.Id}", renamed, machine.Version)
+        await supervisor.SendIfMatchAsync(HttpMethod.Put, $"/api/v1/machines/{machine.Id}", renamed, machine.Version)
             .ReadAsync<MachineResponse>();
         using HttpResponseMessage staleMachine =
-            await supervisor.SendIfMatchAsync(HttpMethod.Put, $"/api/machines/{machine.Id}", renamed, machine.Version);
+            await supervisor.SendIfMatchAsync(HttpMethod.Put, $"/api/v1/machines/{machine.Id}", renamed, machine.Version);
         Assert.Equal(HttpStatusCode.PreconditionFailed, staleMachine.StatusCode);
 
-        await supervisor.SendIfMatchAsync(HttpMethod.Patch, $"/api/orders/{order.Id}", new { quantity = 7 }, order.Version)
+        await supervisor.SendIfMatchAsync(HttpMethod.Patch, $"/api/v1/orders/{order.Id}", new { quantity = 7 }, order.Version)
             .ReadAsync<OrderResponse>();
         using HttpResponseMessage staleOrder = await supervisor.SendIfMatchAsync(
-            HttpMethod.Patch, $"/api/orders/{order.Id}", new { quantity = 8 }, order.Version);
+            HttpMethod.Patch, $"/api/v1/orders/{order.Id}", new { quantity = 8 }, order.Version);
         Assert.Equal(HttpStatusCode.PreconditionFailed, staleOrder.StatusCode);
     }
 
@@ -74,7 +74,7 @@ public sealed class WriteConflictTests(SqlServerApp app)
         MachineResponse machine = await supervisor.CreateMachineAsync();
 
         HttpResponseMessage[] answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
-            supervisor.PostAsJsonAsync($"/api/tools/{tool.Id}/assignments", new { machineId = machine.Id })));
+            supervisor.PostAsJsonAsync($"/api/v1/tools/{tool.Id}/assignments", new { machineId = machine.Id })));
 
         Assert.Single(answers, response => response.StatusCode == HttpStatusCode.Created);
         Assert.Equal(4, answers.Count(response => response.StatusCode == HttpStatusCode.Conflict));

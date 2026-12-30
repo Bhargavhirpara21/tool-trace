@@ -7,7 +7,7 @@ GET {{api}}/health/live
 GET {{api}}/health/ready
 
 ### Unknown route: 404 application/problem+json with a traceId
-GET {{api}}/api/does-not-exist
+GET {{api}}/api/v1/does-not-exist
 
 ### OpenAPI document (Swagger UI is at {{api}}/swagger)
 GET {{api}}/swagger/v1/swagger.json
@@ -17,53 +17,53 @@ GET {{api}}/
 
 ### Login as a demo persona (admin@, supervisor@ or operator@tooltrace.demo): 200 with accessToken + refreshToken
 # @name login
-POST {{api}}/api/auth/login
+POST {{api}}/api/v1/auth/login
 Content-Type: application/json
 
 { "email": "operator@tooltrace.demo", "password": "Demo123!" }
 
 ### Who am I: 200 with the token's claims (401 ProblemDetails without the header)
-GET {{api}}/api/auth/me
+GET {{api}}/api/v1/auth/me
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Refresh: 200 with a new pair; sending the same refresh token again is a 401 and revokes the family
-POST {{api}}/api/auth/refresh
+POST {{api}}/api/v1/auth/refresh
 Content-Type: application/json
 
 { "refreshToken": "{{login.response.body.$.refreshToken}}" }
 
 ### Register: 201 with tokens; the account is always an Operator
-POST {{api}}/api/auth/register
+POST {{api}}/api/v1/auth/register
 Content-Type: application/json
 
 { "email": "someone@example.com", "password": "Str0ng!Pass" }
 
 ### Login as the supervisor (create, update and status change need Supervisor; delete needs Admin)
 # @name supervisor
-POST {{api}}/api/auth/login
+POST {{api}}/api/v1/auth/login
 Content-Type: application/json
 
 { "email": "supervisor@tooltrace.demo", "password": "Demo123!" }
 
 ### Tools, page 2 of 5, sorted, filtered: items, page, pageSize, totalCount, totalPages
-GET {{api}}/api/tools?page=2&pageSize=5&sort=toolNumber&status=Available
+GET {{api}}/api/v1/tools?page=2&pageSize=5&sort=toolNumber&status=Available
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Tools, text search on Name/ToolNumber, highest wear first; pageSize above 100 is clamped to 100
-GET {{api}}/api/tools?search=reamer&sort=-currentWear&pageSize=5000
+GET {{api}}/api/v1/tools?search=reamer&sort=-currentWear&pageSize=5000
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Sort outside the whitelist: 400 ProblemDetails with errors.Sort
-GET {{api}}/api/tools?sort=%3B%20DROP%20TABLE%20Tools--
+GET {{api}}/api/v1/tools?sort=%3B%20DROP%20TABLE%20Tools--
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### One tool: 200, or 404 ProblemDetails
-GET {{api}}/api/tools/1
+GET {{api}}/api/v1/tools/1
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Create a tool: 201 with a Location header; 409 Tool.DuplicateToolNumber on a second run; 403 for the operator
 # @name createTool
-POST {{api}}/api/tools
+POST {{api}}/api/v1/tools
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
@@ -71,7 +71,7 @@ Content-Type: application/json
   "coating": "AlTiN", "maxWearLimit": 0.25, "storageBin": "A-10" }
 
 ### Update the description (ToolNumber, CurrentWear and Status are not editable here)
-PUT {{api}}/api/tools/{{createTool.response.body.$.id}}
+PUT {{api}}/api/v1/tools/{{createTool.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
@@ -79,22 +79,22 @@ Content-Type: application/json
   "maxWearLimit": 0.25, "storageBin": "A-11" }
 
 ### Change the status (FR-2.3): 409 Tool.RetireWhileAssigned for an assigned tool such as EM-0001
-PATCH {{api}}/api/tools/1
+PATCH {{api}}/api/v1/tools/1
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "status": "Retired" }
 
 ### Delete a tool: Admin only (403 for the supervisor); 409 Tool.HasHistory for a tool with history
-DELETE {{api}}/api/tools/{{createTool.response.body.$.id}}
+DELETE {{api}}/api/v1/tools/{{createTool.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 
 ### Machines: the same paging, sorting and filtering contract
-GET {{api}}/api/machines?page=1&pageSize=3&sort=-machineNumber&status=Idle
+GET {{api}}/api/v1/machines?page=1&pageSize=3&sort=-machineNumber&status=Idle
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Create a machine: 201; 409 Machine.DuplicateMachineNumber on a second run
-POST {{api}}/api/machines
+POST {{api}}/api/v1/machines
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
@@ -102,76 +102,76 @@ Content-Type: application/json
 
 ### Assign a tool (FR-4.1): 201 and the tool becomes InUse; a second run is 409 Tool.AlreadyAssigned.
 ### Also 409 Tool.NotAvailable for a Worn/Retired tool (EM-0005, EM-0006) and Machine.InMaintenance for M-06 (id 6).
-POST {{api}}/api/tools/3/assignments
+POST {{api}}/api/v1/tools/3/assignments
 Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "machineId": 2 }
 
 ### Which machine is the tool on: 200, or 404 when it is not mounted
-GET {{api}}/api/tools/3/assignments/current
+GET {{api}}/api/v1/tools/3/assignments/current
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Release it (FR-4.2): 200, the assignment is closed (kept as history) and the tool is Available again;
 ### a second run is 409 Tool.NotAssigned
-POST {{api}}/api/tools/3/assignments/current/release
+POST {{api}}/api/v1/tools/3/assignments/current/release
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Log an inspection (FR-6.1): 201; the inspector and the UTC time come from the token and the server clock
-POST {{api}}/api/tools/3/inspections
+POST {{api}}/api/v1/tools/3/inspections
 Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "measuredWear": 0.042, "passed": true, "notes": "routine check" }
 
 ### Inspection history (FR-6.2): newest first (MeasuredAtUtc DESC, Id DESC), paged
-GET {{api}}/api/tools/3/inspections?page=1&pageSize=5
+GET {{api}}/api/v1/tools/3/inspections?page=1&pageSize=5
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Orders (FR-5.3 basic): paged, filtered by status and machineId
-GET {{api}}/api/orders?page=1&pageSize=5&status=InProgress&machineId=4
+GET {{api}}/api/v1/orders?page=1&pageSize=5&status=InProgress&machineId=4
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Create a Draft order (FR-5.1, Supervisor): 201; 409 Order.DuplicateOrderNumber on a second run
 # @name newOrder
-POST {{api}}/api/orders
+POST {{api}}/api/v1/orders
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "orderNumber": "TT-9001", "partNumber": "P-77", "quantity": 10, "priority": "Normal", "dueDate": "2026-12-01", "machineId": 1 }
 
 ### Edit it while it is a Draft: 200; after release the same request is 409 Order.NotEditable
-PATCH {{api}}/api/orders/{{newOrder.response.body.$.id}}
+PATCH {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "quantity": 12 }
 
 ### State machine (FR-5.2): release (Supervisor) -> start, finish (any role) -> approve (Supervisor)
-POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/release
+POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/release
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 
 ###
-POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/start
+POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/start
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ###
-POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/finish
+POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/finish
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Reject back to InProgress (Supervisor): the note is required (400 without)
-POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/reject
+POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/reject
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "note": "Burr on edge B" }
 
 ### Approve (Supervisor): 409 Order.InvalidTransition unless the order is in QualityCheck
-POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/approve
+POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/approve
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 
 ### Cancel (Supervisor): a reason is required (400 without); Completed and Cancelled are terminal (409)
-POST {{api}}/api/orders/{{newOrder.response.body.$.id}}/cancel
+POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/cancel
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 

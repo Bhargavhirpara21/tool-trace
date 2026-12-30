@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Tools;
 
-/// <summary>Request for <c>POST /api/tools</c>. A new tool is Available with zero wear.</summary>
+/// <summary>Request for <c>POST /api/v1/tools</c>. A new tool is Available with zero wear.</summary>
 /// <param name="ToolNumber">Unique business key: upper-case letters and digits in dash-separated groups, e.g. <c>EM-0007</c>.</param>
 /// <param name="Name">Descriptive name.</param>
 /// <param name="Type">Kind of tool.</param>
@@ -90,7 +90,7 @@ public static class CreateToolEndpoint
     {
         ToolResponse tool = await handler.HandleAsync(request, cancellationToken);
 
-        // By route name, so the Location header follows the /api prefix when WP3.1 versions it.
+        // By route name, so the Location header carries the version prefix of the request.
         return TypedResults.CreatedAtRoute(tool, GetToolByIdEndpoint.RouteName, new { id = tool.Id });
     }
 }

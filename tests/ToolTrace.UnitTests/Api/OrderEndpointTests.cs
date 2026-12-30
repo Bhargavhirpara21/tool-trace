@@ -24,12 +24,12 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     };
 
     [Theory]
-    [InlineData("POST", "/api/orders")]
-    [InlineData("PATCH", "/api/orders/1")]
-    [InlineData("POST", "/api/orders/1/release")]
-    [InlineData("POST", "/api/orders/1/approve")]
-    [InlineData("POST", "/api/orders/1/reject")]
-    [InlineData("POST", "/api/orders/1/cancel")]
+    [InlineData("POST", "/api/v1/orders")]
+    [InlineData("PATCH", "/api/v1/orders/1")]
+    [InlineData("POST", "/api/v1/orders/1/release")]
+    [InlineData("POST", "/api/v1/orders/1/approve")]
+    [InlineData("POST", "/api/v1/orders/1/reject")]
+    [InlineData("POST", "/api/v1/orders/1/cancel")]
     public async Task An_operator_gets_a_403_problem_on_supervisor_endpoints(string method, string path)
     {
         object body = path.EndsWith("/reject", StringComparison.Ordinal) ? new { note = "burr" }
@@ -50,8 +50,8 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("/api/orders")]
-    [InlineData("/api/orders/1")]
+    [InlineData("/api/v1/orders")]
+    [InlineData("/api/v1/orders/1")]
     public async Task Reading_orders_without_a_token_is_a_401_problem(string path)
     {
         using HttpResponseMessage response = await app.Client.GetAsync(new Uri(path, UriKind.Relative));
@@ -60,9 +60,9 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("/api/orders/1/cancel", "{}", "Reason")]
-    [InlineData("/api/orders/1/cancel", """{"reason":"   "}""", "Reason")]
-    [InlineData("/api/orders/1/reject", "{}", "Note")]
+    [InlineData("/api/v1/orders/1/cancel", "{}", "Reason")]
+    [InlineData("/api/v1/orders/1/cancel", """{"reason":"   "}""", "Reason")]
+    [InlineData("/api/v1/orders/1/reject", "{}", "Note")]
     public async Task A_cancel_or_reject_without_its_text_is_a_400_naming_the_field(string path, string json, string field)
     {
         using HttpResponseMessage response = await SendRawAsync(path, RoleNames.Supervisor, json);
@@ -74,10 +74,10 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("/api/orders?sort=priority", "Sort")]
-    [InlineData("/api/orders?page=0", "Page")]
-    [InlineData("/api/orders?status=42", "Status")]
-    [InlineData("/api/orders?machineId=0", "MachineId")]
+    [InlineData("/api/v1/orders?sort=priority", "Sort")]
+    [InlineData("/api/v1/orders?page=0", "Page")]
+    [InlineData("/api/v1/orders?status=42", "Status")]
+    [InlineData("/api/v1/orders?machineId=0", "MachineId")]
     public async Task Invalid_order_list_parameters_are_a_400_naming_the_parameter(string path, string field)
     {
         using HttpResponseMessage response = await SendAsync("GET", path, RoleNames.Operator);
@@ -89,7 +89,7 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     [Fact]
     public async Task An_unknown_status_name_in_the_order_list_is_a_400_problem()
     {
-        using HttpResponseMessage response = await SendAsync("GET", "/api/orders?status=Shipped", RoleNames.Operator);
+        using HttpResponseMessage response = await SendAsync("GET", "/api/v1/orders?status=Shipped", RoleNames.Operator);
 
         (await AssertProblemAsync(response, HttpStatusCode.BadRequest)).Dispose();
     }
@@ -99,7 +99,7 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     {
         object order = new { orderNumber = "po 1", partNumber = "", quantity = -1, machineId = 0 };
 
-        using HttpResponseMessage response = await SendAsync("POST", "/api/orders", RoleNames.Supervisor, order);
+        using HttpResponseMessage response = await SendAsync("POST", "/api/v1/orders", RoleNames.Supervisor, order);
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         JsonElement errors = problem.RootElement.GetProperty("errors");
@@ -114,7 +114,7 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     {
         object order = new { orderNumber = "TT-9001", partNumber = "P-77", dueDate = "2026-12-01" };
 
-        using HttpResponseMessage response = await SendAsync("POST", "/api/orders", RoleNames.Supervisor, order);
+        using HttpResponseMessage response = await SendAsync("POST", "/api/v1/orders", RoleNames.Supervisor, order);
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         JsonElement errors = problem.RootElement.GetProperty("errors");
@@ -123,9 +123,9 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     }
 
     [Theory]
-    [InlineData("POST", "/api/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":10,"priority":2,"dueDate":"2026-12-01"}""")]
-    [InlineData("PATCH", "/api/orders/1", """{"priority":0}""")]
-    [InlineData("POST", "/api/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":"10","dueDate":"2026-12-01"}""")]
+    [InlineData("POST", "/api/v1/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":10,"priority":2,"dueDate":"2026-12-01"}""")]
+    [InlineData("PATCH", "/api/v1/orders/1", """{"priority":0}""")]
+    [InlineData("POST", "/api/v1/orders", """{"orderNumber":"TT-9001","partNumber":"P-77","quantity":"10","dueDate":"2026-12-01"}""")]
     public async Task An_enum_as_a_number_or_a_number_as_a_string_is_a_400(string method, string path, string json)
     {
         using HttpResponseMessage response = await SendCoreAsync(method, path, RoleNames.Supervisor,
@@ -137,16 +137,16 @@ public sealed class OrderEndpointTests(ProductionPipelineApp app) : IClassFixtur
     [Fact]
     public async Task A_patch_with_an_invalid_field_is_a_400()
     {
-        using HttpResponseMessage response = await SendAsync("PATCH", "/api/orders/1", RoleNames.Supervisor, new { quantity = -3 });
+        using HttpResponseMessage response = await SendAsync("PATCH", "/api/v1/orders/1", RoleNames.Supervisor, new { quantity = -3 });
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("Quantity", out _));
     }
 
     [Theory]
-    [InlineData("PATCH", "/api/orders/1", """{"quantity":5}""")]
-    [InlineData("PUT", "/api/tools/1", """{"name":"Drill","type":"Drill","diameterMm":6,"maxWearLimit":0.3,"storageBin":"A-01"}""")]
-    [InlineData("PUT", "/api/machines/1", """{"name":"Mill","type":"Mill","status":"Idle","location":"Hall A"}""")]
+    [InlineData("PATCH", "/api/v1/orders/1", """{"quantity":5}""")]
+    [InlineData("PUT", "/api/v1/tools/1", """{"name":"Drill","type":"Drill","diameterMm":6,"maxWearLimit":0.3,"storageBin":"A-01"}""")]
+    [InlineData("PUT", "/api/v1/machines/1", """{"name":"Mill","type":"Mill","status":"Idle","location":"Hall A"}""")]
     public async Task A_write_that_replaces_fields_without_if_match_is_a_428_problem(string method, string path, string json)
     {
         using HttpResponseMessage response = await SendCoreAsync(method, path, RoleNames.Supervisor,

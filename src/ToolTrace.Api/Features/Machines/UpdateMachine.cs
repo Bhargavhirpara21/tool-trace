@@ -13,7 +13,7 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Machines;
 
 /// <summary>
-/// Body of <c>PUT /api/machines/{id}</c>: replaces the editable description, status included (machine status has no
+/// Body of <c>PUT /api/v1/machines/{id}</c>: replaces the editable description, status included (machine status has no
 /// transition rules in Phase 1). MachineNumber is the immutable business key and is not here.
 /// </summary>
 /// <param name="Name">Descriptive name.</param>

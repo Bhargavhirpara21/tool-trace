@@ -14,7 +14,7 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Orders;
 
 /// <summary>
-/// Body of <c>PATCH /api/orders/{id}</c>: every field is optional and an omitted field stays unchanged. A null field
+/// Body of <c>PATCH /api/v1/orders/{id}</c>: every field is optional and an omitted field stays unchanged. A null field
 /// stays unchanged too, except <c>machineId</c>, where null takes the order off its machine. Status is not here; it
 /// changes only through the transition endpoints.
 /// </summary>

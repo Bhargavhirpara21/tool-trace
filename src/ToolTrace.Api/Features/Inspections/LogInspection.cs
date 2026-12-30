@@ -13,7 +13,7 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Inspections;
 
 /// <summary>
-/// Body of <c>POST /api/tools/{id}/inspections</c>. The inspector and the timestamp are not part of it: the server takes
+/// Body of <c>POST /api/v1/tools/{id}/inspections</c>. The inspector and the timestamp are not part of it: the server takes
 /// the user from the access token and the time from its own UTC clock.
 /// </summary>
 /// <param name="MeasuredWear">Measured flank wear in mm, up to three decimals.</param>

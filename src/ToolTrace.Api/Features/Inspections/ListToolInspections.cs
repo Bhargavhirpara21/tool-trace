@@ -10,7 +10,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Inspections;
 
-/// <summary>Route and query string of <c>GET /api/tools/{id}/inspections</c>.</summary>
+/// <summary>Route and query string of <c>GET /api/v1/tools/{id}/inspections</c>.</summary>
 /// <param name="ToolId">The tool whose history is read.</param>
 /// <param name="Page">1-based page number (default 1).</param>
 /// <param name="PageSize">Items per page (default 20, at most 100; larger values are clamped).</param>

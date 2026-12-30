@@ -12,8 +12,8 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Tools;
 
 /// <summary>
-/// Body of <c>PUT /api/tools/{id}</c>: replaces the editable description. ToolNumber is the immutable business key,
-/// CurrentWear belongs to inspections and Status to <c>PATCH /api/tools/{id}</c>, so none of them is here.
+/// Body of <c>PUT /api/v1/tools/{id}</c>: replaces the editable description. ToolNumber is the immutable business key,
+/// CurrentWear belongs to inspections and Status to <c>PATCH /api/v1/tools/{id}</c>, so none of them is here.
 /// </summary>
 /// <param name="Name">Descriptive name.</param>
 /// <param name="Type">Kind of tool.</param>

@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Tools;
 
-/// <summary>Request for <c>DELETE /api/tools/{id}</c>.</summary>
+/// <summary>Request for <c>DELETE /api/v1/tools/{id}</c>.</summary>
 /// <param name="Id">The tool's database id.</param>
 public sealed record DeleteToolRequest(int Id);
 

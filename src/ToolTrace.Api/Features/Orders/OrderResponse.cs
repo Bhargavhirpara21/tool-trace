@@ -56,7 +56,7 @@ public sealed record OrderResponse(
         Convert.ToBase64String(EF.Property<byte[]>(order, RowVersions.PropertyName)));
 }
 
-/// <summary>The columns <c>GET /api/orders</c> can be sorted by; the default is <c>orderNumber</c>.</summary>
+/// <summary>The columns <c>GET /api/v1/orders</c> can be sorted by; the default is <c>orderNumber</c>.</summary>
 public static class OrderSorts
 {
     public static readonly SortMap<ProductionOrder> Map = new SortMap<ProductionOrder>("orderNumber", order => order.Id)

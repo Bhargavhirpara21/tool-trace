@@ -25,15 +25,15 @@ public sealed class NotFoundContractTests(NotFoundContractTests.StubbedApp app) 
     public const int ExistingToolWithoutAssignment = 7;
 
     [Theory]
-    [InlineData("GET", "/api/tools/999", "Tool 999 was not found.")]
-    [InlineData("DELETE", "/api/tools/999", "Tool 999 was not found.")]
-    [InlineData("GET", "/api/machines/42", "Machine 42 was not found.")]
-    [InlineData("GET", "/api/orders/5", "Order 5 was not found.")]
-    [InlineData("PATCH", "/api/orders/5", "Order 5 was not found.")]
-    [InlineData("GET", "/api/tools/999/assignments/current", "Tool 999 was not found.")]
-    [InlineData("GET", "/api/tools/7/assignments/current", "Tool 7 has no active assignment.")]
-    [InlineData("GET", "/api/nothing-here", "No endpoint matches GET /api/nothing-here.")]
-    [InlineData("GET", "/api/tools/not-a-number", "No endpoint matches GET /api/tools/not-a-number.")]
+    [InlineData("GET", "/api/v1/tools/999", "Tool 999 was not found.")]
+    [InlineData("DELETE", "/api/v1/tools/999", "Tool 999 was not found.")]
+    [InlineData("GET", "/api/v1/machines/42", "Machine 42 was not found.")]
+    [InlineData("GET", "/api/v1/orders/5", "Order 5 was not found.")]
+    [InlineData("PATCH", "/api/v1/orders/5", "Order 5 was not found.")]
+    [InlineData("GET", "/api/v1/tools/999/assignments/current", "Tool 999 was not found.")]
+    [InlineData("GET", "/api/v1/tools/7/assignments/current", "Tool 7 has no active assignment.")]
+    [InlineData("GET", "/api/v1/nothing-here", "No endpoint matches GET /api/v1/nothing-here.")]
+    [InlineData("GET", "/api/v1/tools/not-a-number", "No endpoint matches GET /api/v1/tools/not-a-number.")]
     public async Task A_404_names_what_is_missing(string method, string path, string detail)
     {
         using HttpRequestMessage request = new(new HttpMethod(method), new Uri(path, UriKind.Relative));

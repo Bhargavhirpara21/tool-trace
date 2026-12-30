@@ -14,11 +14,11 @@ namespace ToolTrace.UnitTests.Api;
 public sealed class ShopFloorEndpointTests(ProductionPipelineApp app) : IClassFixture<ProductionPipelineApp>
 {
     [Theory]
-    [InlineData("POST", "/api/tools/1/assignments")]
-    [InlineData("GET", "/api/tools/1/assignments/current")]
-    [InlineData("POST", "/api/tools/1/assignments/current/release")]
-    [InlineData("POST", "/api/tools/1/inspections")]
-    [InlineData("GET", "/api/tools/1/inspections")]
+    [InlineData("POST", "/api/v1/tools/1/assignments")]
+    [InlineData("GET", "/api/v1/tools/1/assignments/current")]
+    [InlineData("POST", "/api/v1/tools/1/assignments/current/release")]
+    [InlineData("POST", "/api/v1/tools/1/inspections")]
+    [InlineData("GET", "/api/v1/tools/1/inspections")]
     public async Task Every_route_without_a_token_is_a_401_problem(string method, string path)
     {
         using HttpRequestMessage request = new(new HttpMethod(method), new Uri(path, UriKind.Relative));
@@ -35,7 +35,7 @@ public sealed class ShopFloorEndpointTests(ProductionPipelineApp app) : IClassFi
     [InlineData("""{"machineId":-3}""")]
     public async Task An_assignment_needs_a_machine_id_and_an_operator_may_ask(string body)
     {
-        using HttpResponseMessage response = await SendAsync("POST", "/api/tools/1/assignments", body);
+        using HttpResponseMessage response = await SendAsync("POST", "/api/v1/tools/1/assignments", body);
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("MachineId", out _));
@@ -49,7 +49,7 @@ public sealed class ShopFloorEndpointTests(ProductionPipelineApp app) : IClassFi
     [InlineData("""{"measuredWear":0.1}""", "Passed")]
     public async Task An_inspection_needs_a_valid_wear_value_and_a_verdict(string body, string field)
     {
-        using HttpResponseMessage response = await SendAsync("POST", "/api/tools/1/inspections", body);
+        using HttpResponseMessage response = await SendAsync("POST", "/api/v1/tools/1/inspections", body);
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         JsonElement errors = problem.RootElement.GetProperty("errors");
@@ -61,17 +61,17 @@ public sealed class ShopFloorEndpointTests(ProductionPipelineApp app) : IClassFi
     {
         string body = JsonSerializer.Serialize(new { measuredWear = 0.1m, passed = true, notes = new string('x', 2001) });
 
-        using HttpResponseMessage response = await SendAsync("POST", "/api/tools/1/inspections", body);
+        using HttpResponseMessage response = await SendAsync("POST", "/api/v1/tools/1/inspections", body);
 
         using JsonDocument problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("Notes", out _));
     }
 
     [Theory]
-    [InlineData("/api/tools/1/inspections?sort=notes", "Sort")]
-    [InlineData("/api/tools/1/inspections?sort=id", "Sort")]
-    [InlineData("/api/tools/1/inspections?page=0", "Page")]
-    [InlineData("/api/tools/1/inspections?pageSize=0", "PageSize")]
+    [InlineData("/api/v1/tools/1/inspections?sort=notes", "Sort")]
+    [InlineData("/api/v1/tools/1/inspections?sort=id", "Sort")]
+    [InlineData("/api/v1/tools/1/inspections?page=0", "Page")]
+    [InlineData("/api/v1/tools/1/inspections?pageSize=0", "PageSize")]
     public async Task Invalid_history_parameters_are_a_400_naming_the_parameter(string path, string field)
     {
         using HttpResponseMessage response = await SendAsync("GET", path);

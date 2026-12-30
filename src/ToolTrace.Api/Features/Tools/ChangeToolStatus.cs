@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Tools;
 
-/// <summary>Body of <c>PATCH /api/tools/{id}</c>, the one way to change a tool's status by hand.</summary>
+/// <summary>Body of <c>PATCH /api/v1/tools/{id}</c>, the one way to change a tool's status by hand.</summary>
 /// <param name="Status">The new status: Available, Worn or Retired (InUse comes from assigning the tool).</param>
 public sealed record ChangeToolStatusRequest(ToolStatus? Status);
 

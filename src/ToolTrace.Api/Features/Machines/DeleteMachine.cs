@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Machines;
 
-/// <summary>Request for <c>DELETE /api/machines/{id}</c>.</summary>
+/// <summary>Request for <c>DELETE /api/v1/machines/{id}</c>.</summary>
 /// <param name="Id">The machine's database id.</param>
 public sealed record DeleteMachineRequest(int Id);
 

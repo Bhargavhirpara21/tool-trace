@@ -23,7 +23,7 @@ public static class BearerSecurity
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
                 BearerFormat = "JWT",
-                Description = "Paste the accessToken from POST /api/auth/login (without the 'Bearer ' prefix).",
+                Description = "Paste the accessToken from POST /api/v1/auth/login (without the 'Bearer ' prefix).",
             };
             return Task.CompletedTask;
         });

@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Orders;
 
-/// <summary>Query string of <c>GET /api/orders</c>.</summary>
+/// <summary>Query string of <c>GET /api/v1/orders</c>.</summary>
 /// <param name="Page">1-based page number (default 1).</param>
 /// <param name="PageSize">Items per page (default 20, at most 100; larger values are clamped).</param>
 /// <param name="Sort">orderNumber (default), partNumber, quantity, dueDate or status; prefix '-' for descending.</param>

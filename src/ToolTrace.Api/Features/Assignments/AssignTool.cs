@@ -13,7 +13,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Assignments;
 
-/// <summary>Body of <c>POST /api/tools/{id}/assignments</c>. Who assigns comes from the access token, not from here.</summary>
+/// <summary>Body of <c>POST /api/v1/tools/{id}/assignments</c>. Who assigns comes from the access token, not from here.</summary>
 /// <param name="MachineId">The machine to mount the tool on.</param>
 public sealed record AssignToolRequest(int? MachineId);
 
@@ -134,7 +134,7 @@ public static class AssignToolEndpoint
             return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: result.NotFoundDetail);
         }
 
-        // By route name, so the Location header follows the /api prefix when WP3.1 versions it.
+        // By route name, so the Location header carries the version prefix of the request.
         return TypedResults.CreatedAtRoute(assignment, GetCurrentAssignmentEndpoint.RouteName, new { id });
     }
 }

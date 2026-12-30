@@ -4,7 +4,7 @@ using ToolTrace.Api.Common.Handlers;
 
 namespace ToolTrace.Api.Features.Auth;
 
-/// <summary>Request for <c>POST /api/auth/login</c>.</summary>
+/// <summary>Request for <c>POST /api/v1/auth/login</c>.</summary>
 /// <param name="Email">The account e-mail, e.g. <c>operator@tooltrace.demo</c>.</param>
 /// <param name="Password">The password, e.g. the published demo password.</param>
 public sealed record LoginRequest(string Email, string Password);

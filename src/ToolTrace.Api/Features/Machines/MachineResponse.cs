@@ -52,7 +52,7 @@ public sealed record MachineResponse(
         version);
 }
 
-/// <summary>The columns <c>GET /api/machines</c> can be sorted by; the default is <c>machineNumber</c>.</summary>
+/// <summary>The columns <c>GET /api/v1/machines</c> can be sorted by; the default is <c>machineNumber</c>.</summary>
 public static class MachineSorts
 {
     public static readonly SortMap<Machine> Map = new SortMap<Machine>("machineNumber", machine => machine.Id)
