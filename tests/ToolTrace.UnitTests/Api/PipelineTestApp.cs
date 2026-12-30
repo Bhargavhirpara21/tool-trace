@@ -68,12 +68,14 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
             new WebApplicationOptions { EnvironmentName = environmentName });
         builder.WebHost.UseTestServer();
         builder.Logging.AddProvider(Logs);
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        Dictionary<string, string?> settings = new()
         {
             ["Jwt:Issuer"] = Jwt.Issuer,
             ["Jwt:Audience"] = Jwt.Audience,
             ["Jwt:SigningKey"] = Jwt.SigningKey,
-        });
+        };
+        ConfigureSettings(settings);
+        builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddApiPlatform();
 
         // No database: every token subject is an account except DeletedUserId (registered first, so it wins the TryAdd).
@@ -105,6 +107,11 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         await _app.StartAsync();
         Client = _app.GetTestClient();
         Tokens = _app.Services.GetRequiredService<AccessTokenFactory>();
+    }
+
+    /// <summary>Extra configuration values for a subclass that needs a different setting.</summary>
+    protected virtual void ConfigureSettings(IDictionary<string, string?> settings)
+    {
     }
 
     /// <summary>

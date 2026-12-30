@@ -97,7 +97,8 @@ public static class RefreshEndpoint
             .WithDescription("Each refresh token works once. Replaying a used token returns 401 and revokes every " +
                 "token descending from the same login. However often it is refreshed, a login's tokens stop working " +
                 "30 days after the login (Jwt:RefreshTokenFamilyDays); then the client must sign in again.")
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static async Task<Results<Ok<AuthTokensResponse>, ProblemHttpResult>> HandleAsync(
         RefreshRequest request,

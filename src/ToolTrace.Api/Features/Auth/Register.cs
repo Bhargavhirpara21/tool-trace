@@ -101,7 +101,8 @@ public static class RegisterEndpoint
             .WithSummary("Creates an Operator account and returns an access and a refresh token.")
             .WithDescription("Every new account gets the Operator role; the request cannot choose a role. " +
                 "400 when the password does not meet the policy, 409 when the e-mail is already registered.")
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static async Task<Results<Created<AuthTokensResponse>, ValidationProblem, ProblemHttpResult>> HandleAsync(
         RegisterRequest request,

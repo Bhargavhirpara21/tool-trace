@@ -91,6 +91,69 @@ public sealed class LoginHandlerTests
     }
 
     [Fact]
+    public async Task Of_thirty_attempts_that_arrive_together_only_five_reach_the_password_check()
+    {
+        await using SqliteAuthHost host = await SqliteAuthHost.CreateAsync();
+        await host.AddUserAsync(Email);
+
+        // Attempts in flight at the same time: each is counted, and none has finished.
+        int allowed = await host.InScopeAsync<ToolTraceUserManager, int>(async users =>
+        {
+            ApplicationUser user = Assert.IsType<ApplicationUser>(await users.FindByEmailAsync(Email));
+            int counted = 0;
+            for (int attempt = 1; attempt <= 30; attempt++)
+            {
+                counted += await users.TryBeginSignInAttemptAsync(user) is null ? 0 : 1;
+            }
+
+            return counted;
+        });
+
+        Assert.Equal(5, allowed);
+    }
+
+    [Fact]
+    public async Task The_right_password_as_the_fifth_attempt_signs_in_and_leaves_the_account_open()
+    {
+        await using SqliteAuthHost host = await SqliteAuthHost.CreateAsync();
+        string userId = await host.AddUserAsync(Email);
+        for (int attempt = 1; attempt <= 4; attempt++)
+        {
+            await LoginAsync(host, "Wrong123!");
+        }
+
+        Assert.NotNull((await LoginAsync(host, SqliteAuthHost.Password)).Tokens);
+
+        ApplicationUser user = await host.QueryAsync(db => db.Users.SingleAsync(u => u.Id == userId));
+        Assert.Null(user.LockoutEnd);
+        Assert.Equal(0, user.AccessFailedCount);
+    }
+
+    [Fact]
+    public async Task A_right_password_does_not_lift_a_lock_that_other_attempts_set()
+    {
+        await using SqliteAuthHost host = await SqliteAuthHost.CreateAsync();
+        string userId = await host.AddUserAsync(Email);
+
+        await host.InScopeAsync<ToolTraceUserManager, bool>(async users =>
+        {
+            ApplicationUser user = Assert.IsType<ApplicationUser>(await users.FindByEmailAsync(Email));
+            SignInAttempt first = Assert.IsType<SignInAttempt>(await users.TryBeginSignInAttemptAsync(user));
+            for (int attempt = 2; attempt <= 5; attempt++)
+            {
+                await users.TryBeginSignInAttemptAsync(user);
+            }
+
+            // The first attempt turns out right after four later ones have locked the account.
+            await users.CompleteSignInAttemptAsync(user, first);
+            return true;
+        });
+
+        ApplicationUser stored = await host.QueryAsync(db => db.Users.SingleAsync(u => u.Id == userId));
+        Assert.NotNull(stored.LockoutEnd);
+    }
+
+    [Fact]
     public async Task A_successful_sign_in_resets_the_failure_count()
     {
         await using SqliteAuthHost host = await SqliteAuthHost.CreateAsync();
