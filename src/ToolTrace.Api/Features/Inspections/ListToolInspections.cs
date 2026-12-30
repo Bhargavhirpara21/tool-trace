@@ -53,9 +53,10 @@ public static class ListToolInspectionsEndpoint
             .WithName("ListToolInspections")
             .WithSummary("Lists a tool's inspection history, newest first, one page at a time (any authenticated role).")
             .WithDescription("Ordered by measuredAtUtc descending, ties broken by id descending, so pages never " +
-                "overlap. 400 when page or pageSize is below 1 or sort is not measuredAtUtc; 404 when the tool does " +
-                "not exist.")
-            .ProducesProblem(StatusCodes.Status404NotFound);
+                "overlap. 400 when page or pageSize is below 1, sort is not measuredAtUtc, or a query parameter is not " +
+                "one of these; 404 when the tool does not exist.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RejectUnknownQueryParameters<ListToolInspectionsRequest>();
 
     private static async Task<Results<Ok<PagedResult<InspectionResponse>>, ProblemHttpResult>> HandleAsync(
         [AsParameters] ListToolInspectionsRequest request,

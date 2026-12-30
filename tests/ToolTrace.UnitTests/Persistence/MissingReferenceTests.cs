@@ -127,7 +127,7 @@ public sealed class MissingReferenceTests
         _store.BeforeNextSave(racingWrite: null, ForeignKeyError(OrderMachine));
         await using ToolTraceDbContext db = _store.CreateContext();
 
-        CreateOrderResult result = await new CreateOrderHandler(db).HandleAsync(
+        CreateOrderResult result = await new CreateOrderHandler(db, new FixedClock()).HandleAsync(
             new CreateOrderRequest("TT-3000", "P-1", null, 5, null, new DateOnly(2026, 12, 1), machineId),
             CancellationToken.None);
 
@@ -151,7 +151,7 @@ public sealed class MissingReferenceTests
         _store.BeforeNextSave(racingWrite: null, ForeignKeyError(OrderMachine));
         await using ToolTraceDbContext db = _store.CreateContext();
 
-        UpdateOrderResult result = await new UpdateOrderHandler(db).HandleAsync(
+        UpdateOrderResult result = await new UpdateOrderHandler(db, new FixedClock()).HandleAsync(
             new UpdateOrderCommand(
                 orderId, new UpdateOrderRequest(null, null, null, null, null, null) { MachineId = machineId },
                 VersionPrecondition.Any),

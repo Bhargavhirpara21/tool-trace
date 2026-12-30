@@ -15,14 +15,14 @@ namespace ToolTrace.Api.Features.Machines;
 /// <param name="Sort">machineNumber (default), name, type, status or location; prefix '-' for descending.</param>
 /// <param name="Type">Only machines of this type.</param>
 /// <param name="Status">Only machines in this status.</param>
-/// <param name="Search">Only machines whose Name or MachineNumber contains this text.</param>
+/// <param name="Search">Only machines whose Name or MachineNumber contains this text (query parameter <c>q</c>).</param>
 public sealed record ListMachinesRequest(
     [property: FromQuery(Name = "page")] int? Page,
     [property: FromQuery(Name = "pageSize")] int? PageSize,
     [property: FromQuery(Name = "sort")] string? Sort,
     [property: FromQuery(Name = "type")] MachineType? Type,
     [property: FromQuery(Name = "status")] MachineStatus? Status,
-    [property: FromQuery(Name = "search")] string? Search) : IPagedQuery;
+    [property: FromQuery(Name = "q")] string? Search) : IPagedQuery;
 
 public sealed class ListMachinesValidator : PagedQueryValidator<ListMachinesRequest, Machine>
 {
@@ -31,7 +31,7 @@ public sealed class ListMachinesValidator : PagedQueryValidator<ListMachinesRequ
     {
         RuleFor(request => request.Type).IsInEnum();
         RuleFor(request => request.Status).IsInEnum();
-        RuleFor(request => request.Search).MaximumLength(100);
+        RuleFor(request => request.Search).MaximumLength(100).OverridePropertyName("q");
     }
 }
 
@@ -69,7 +69,9 @@ public static class ListMachinesEndpoint
         group.MapGet("", HandleAsync)
             .WithName("ListMachines")
             .WithSummary("Lists machines one page at a time, with sorting and filters (any authenticated role).")
-            .WithDescription("400 when page or pageSize is below 1 or sort names a column outside the whitelist.");
+            .WithDescription("400 when page or pageSize is below 1, sort names a column outside the whitelist, a filter " +
+                "value is unknown, or a query parameter is not one of these.")
+            .RejectUnknownQueryParameters<ListMachinesRequest>();
 
     private static async Task<Ok<PagedResult<MachineResponse>>> HandleAsync(
         [AsParameters] ListMachinesRequest request,

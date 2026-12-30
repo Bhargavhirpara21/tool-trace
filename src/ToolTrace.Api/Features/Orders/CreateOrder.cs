@@ -51,7 +51,8 @@ public sealed class CreateOrderValidator : AbstractValidator<CreateOrderRequest>
 /// FR-5.1. A lookup gives the friendly 409 for a taken OrderNumber; the unique index <c>IX_ProductionOrders_OrderNumber</c>
 /// is the guarantee when two requests race past it. A machine id that does not exist is a 400 on <c>MachineId</c>.
 /// </summary>
-public sealed class CreateOrderHandler(ToolTraceDbContext db) : IHandler<CreateOrderRequest, CreateOrderResult>
+public sealed class CreateOrderHandler(ToolTraceDbContext db, IClock clock)
+    : IHandler<CreateOrderRequest, CreateOrderResult>
 {
     public async Task<CreateOrderResult> HandleAsync(CreateOrderRequest request, CancellationToken cancellationToken)
     {
@@ -93,7 +94,7 @@ public sealed class CreateOrderHandler(ToolTraceDbContext db) : IHandler<CreateO
 
         OrderResponse created = await db.ProductionOrders.AsNoTracking()
             .Where(o => o.Id == order.Id)
-            .Select(OrderResponse.Projection)
+            .Select(OrderResponse.ProjectionAsOf(clock.Today()))
             .SingleAsync(cancellationToken);
         return new CreateOrderResult(created, null);
     }

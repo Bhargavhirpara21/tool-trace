@@ -18,7 +18,7 @@ public sealed class SortMap<T>
     private readonly Dictionary<string, Func<IQueryable<T>, bool, IOrderedQueryable<T>>> _columns =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly Expression<Func<T, int>> _tieBreaker;
+    private readonly Func<IOrderedQueryable<T>, bool, IOrderedQueryable<T>> _thenByTieBreaker;
 
     private readonly bool _tieBreakerFollowsDirection;
 
@@ -34,12 +34,34 @@ public sealed class SortMap<T>
         Expression<Func<T, int>> tieBreaker,
         bool defaultDescending = false,
         bool tieBreakerFollowsDirection = false)
+        : this(defaultSort, ThenByKey(tieBreaker), defaultDescending, tieBreakerFollowsDirection)
+    {
+    }
+
+    /// <summary>The same, for an entity whose unique key is a <see cref="long"/> (the audit trail).</summary>
+    /// <param name="defaultSort">The column used when the request names none; must be added with <see cref="Add"/>.</param>
+    /// <param name="tieBreaker">A unique key appended to every ordering.</param>
+    /// <param name="defaultDescending">Whether the default column is sorted descending.</param>
+    /// <param name="tieBreakerFollowsDirection">Whether the tie-breaker takes the direction of the requested column.</param>
+    public SortMap(
+        string defaultSort,
+        Expression<Func<T, long>> tieBreaker,
+        bool defaultDescending = false,
+        bool tieBreakerFollowsDirection = false)
+        : this(defaultSort, ThenByKey(tieBreaker), defaultDescending, tieBreakerFollowsDirection)
+    {
+    }
+
+    private SortMap(
+        string defaultSort,
+        Func<IOrderedQueryable<T>, bool, IOrderedQueryable<T>> thenByTieBreaker,
+        bool defaultDescending,
+        bool tieBreakerFollowsDirection)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultSort);
-        ArgumentNullException.ThrowIfNull(tieBreaker);
         DefaultSort = defaultSort;
         DefaultDescending = defaultDescending;
-        _tieBreaker = tieBreaker;
+        _thenByTieBreaker = thenByTieBreaker;
         _tieBreakerFollowsDirection = tieBreakerFollowsDirection;
     }
 
@@ -75,10 +97,13 @@ public sealed class SortMap<T>
             throw new ArgumentException($"'{column}' is not a sortable column.", nameof(sort));
         }
 
-        IOrderedQueryable<T> ordered = orderBy(query, descending);
-        return descending && _tieBreakerFollowsDirection
-            ? ordered.ThenByDescending(_tieBreaker)
-            : ordered.ThenBy(_tieBreaker);
+        return _thenByTieBreaker(orderBy(query, descending), descending && _tieBreakerFollowsDirection);
+    }
+
+    private static Func<IOrderedQueryable<T>, bool, IOrderedQueryable<T>> ThenByKey<TKey>(Expression<Func<T, TKey>> key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return (ordered, descending) => descending ? ordered.ThenByDescending(key) : ordered.ThenBy(key);
     }
 
     private static (string Column, bool Descending) Parse(string sort)

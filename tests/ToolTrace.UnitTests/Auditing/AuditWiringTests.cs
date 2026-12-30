@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -35,14 +36,25 @@ public sealed class AuditWiringTests
         Assert.IsType<HttpContextCurrentUser>(scope.ServiceProvider.GetRequiredService<ICurrentUser>());
     }
 
+    /// <summary>Anything that would change data: the slice that reads the log must do none of it.</summary>
+    private static readonly Regex Writes = new(
+        @"SaveChanges|Execute(Update|Delete|Sql)|AuditEntries\.(Add|Remove|Update|Attach)|\bdb\.(Add|Remove|Update|Attach)|new AuditEntry\s*[({]",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(1));
+
     [Fact]
     public void No_feature_slice_writes_audit_entries_itself()
     {
         string features = Path.Combine(FindRepositoryRoot(), "src", "ToolTrace.Api", "Features");
 
+        // The Audit slice reads the log (FR-9.2), so it may name the entity, but it may not write anything.
+        string reader = "Audit" + Path.DirectorySeparatorChar;
+
         List<string> offenders = [.. Directory
             .EnumerateFiles(features, "*.cs", SearchOption.AllDirectories)
-            .Where(path => File.ReadAllText(path).Contains("AuditEntr", StringComparison.Ordinal))
+            .Where(path => Path.GetRelativePath(features, path).StartsWith(reader, StringComparison.Ordinal)
+                ? Writes.IsMatch(File.ReadAllText(path))
+                : File.ReadAllText(path).Contains("AuditEntr", StringComparison.Ordinal))
             .Select(path => Path.GetRelativePath(features, path))];
 
         Assert.True(offenders.Count == 0, "Audit code in a slice (the interceptor owns it): " + string.Join(", ", offenders));

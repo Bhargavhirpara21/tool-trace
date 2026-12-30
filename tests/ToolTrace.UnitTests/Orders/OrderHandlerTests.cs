@@ -107,7 +107,7 @@ public sealed class OrderHandlerTests
         await using ToolTraceDbContext db = _db.CreateContext();
 
         DomainRuleViolationException violation = await Assert.ThrowsAsync<DomainRuleViolationException>(() =>
-            new UpdateOrderHandler(db).HandleAsync(
+            new UpdateOrderHandler(db, new FixedClock()).HandleAsync(
                 new UpdateOrderCommand(id, new UpdateOrderRequest(null, null, null, 99, null, null), VersionPrecondition.Any),
                 CancellationToken.None));
 
@@ -121,7 +121,7 @@ public sealed class OrderHandlerTests
         int id = await SeedOrderAsync(OrderStatus.Draft);
         await using ToolTraceDbContext db = _db.CreateContext();
 
-        UpdateOrderResult result = await new UpdateOrderHandler(db).HandleAsync(
+        UpdateOrderResult result = await new UpdateOrderHandler(db, new FixedClock()).HandleAsync(
             new UpdateOrderCommand(
                 id, new UpdateOrderRequest(null, null, "Rush job", 25, OrderPriority.Urgent, null), VersionPrecondition.Any),
             CancellationToken.None);
@@ -138,7 +138,7 @@ public sealed class OrderHandlerTests
         int id = await SeedOrderAsync(OrderStatus.Draft);
         await using ToolTraceDbContext db = _db.CreateContext();
 
-        UpdateOrderResult result = await new UpdateOrderHandler(db).HandleAsync(
+        UpdateOrderResult result = await new UpdateOrderHandler(db, new FixedClock()).HandleAsync(
             new UpdateOrderCommand(
                 id, new UpdateOrderRequest(null, null, null, null, null, null) { MachineId = 999 }, VersionPrecondition.Any),
             CancellationToken.None);

@@ -12,13 +12,25 @@ public sealed class SqlServerFactAttribute : FactAttribute
 
     public SqlServerFactAttribute()
     {
-        if (Server is null)
-        {
-            Skip = $"Set {Variable} to a SQL Server connection string to run this, for example " +
-                "\"Server=(localdb)\\MSSQLLocalDB;Integrated Security=true\".";
-        }
+        Skip = SkipReason;
     }
 
     public static string? Server =>
         Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } value ? value : null;
+
+    /// <summary>Why the test cannot run here, or null when it can.</summary>
+    internal static string? SkipReason => Server is not null
+        ? null
+        : $"Set {Variable} to a SQL Server connection string to run this, for example " +
+            "\"Server=(localdb)\\MSSQLLocalDB;Integrated Security=true\".";
+}
+
+/// <summary>The same for a data-driven test.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class SqlServerTheoryAttribute : TheoryAttribute
+{
+    public SqlServerTheoryAttribute()
+    {
+        Skip = SqlServerFactAttribute.SkipReason;
+    }
 }

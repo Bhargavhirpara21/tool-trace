@@ -271,6 +271,8 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "EntityType", "EntityId", "TimestampUtc" }, "IX_AuditEntries_Entity");
 
+                    b.HasIndex(new[] { "EntityType", "TimestampUtc" }, "IX_AuditEntries_EntityType_TimestampUtc");
+
                     b.ToTable("AuditEntries", (string)null);
                 });
 
@@ -485,7 +487,7 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrderNumber")
                         .IsUnique();
 
-                    b.HasIndex("Status");
+                    b.HasIndex(new[] { "Status", "DueDate" }, "IX_ProductionOrders_Status_DueDate");
 
                     b.ToTable("ProductionOrders", null, t =>
                         {
@@ -553,6 +555,10 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ToolNumber")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear"), new[] { "ToolNumber", "Name", "Type", "DiameterMm", "Coating", "MaxWearLimit", "StorageBin", "RowVersion" });
 
                     b.ToTable("Tools", (string)null);
                 });

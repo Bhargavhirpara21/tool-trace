@@ -48,7 +48,7 @@ public sealed class ListQueryValidatorTests
 
         ValidationResult result = new ListToolsValidator().Validate(request);
 
-        Assert.Equal(["Search", "Status", "Type"], result.Errors.Select(e => e.PropertyName).Distinct().Order());
+        Assert.Equal(["q", "Status", "Type"], result.Errors.Select(e => e.PropertyName).Distinct().Order());
     }
 
     [Fact]
