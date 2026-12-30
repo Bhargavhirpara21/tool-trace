@@ -12,8 +12,8 @@ GET {{api}}/api/v1/does-not-exist
 ### OpenAPI document (Swagger UI is at {{api}}/swagger)
 GET {{api}}/swagger/v1/swagger.json
 
-### Root
-GET {{api}}/
+### The web UI's sign-in page (a browser that is not signed in is sent here from {{api}}/)
+GET {{api}}/login
 
 ### Login as a demo persona (admin@, supervisor@ or operator@tooltrace.demo): 200 with accessToken + refreshToken
 # @name login
@@ -32,36 +32,47 @@ Content-Type: application/json
 
 { "refreshToken": "{{login.response.body.$.refreshToken}}" }
 
-### Register: 201 with tokens; the account is always an Operator
+### Register: 201 with tokens (409 on a second run); the account is always an Operator
 POST {{api}}/api/v1/auth/register
 Content-Type: application/json
 
 { "email": "someone@example.com", "password": "Str0ng!Pass" }
 
-### Login as the supervisor (create, update and status change need Supervisor; delete needs Admin)
+### Login as the supervisor (creating, editing, changing status and soft delete need Supervisor)
 # @name supervisor
 POST {{api}}/api/v1/auth/login
 Content-Type: application/json
 
 { "email": "supervisor@tooltrace.demo", "password": "Demo123!" }
 
+### Login as the admin (the audit log, deleting machines and permanent deletes need Admin)
+# @name admin
+POST {{api}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "admin@tooltrace.demo", "password": "Demo123!" }
+
 ### Tools, page 2 of 5, sorted, filtered: items, page, pageSize, totalCount, totalPages
 GET {{api}}/api/v1/tools?page=2&pageSize=5&sort=toolNumber&status=Available
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Tools, text search on Name/ToolNumber, highest wear first; pageSize above 100 is clamped to 100
-GET {{api}}/api/v1/tools?search=reamer&sort=-currentWear&pageSize=5000
+### Tools, text search (q) on Name/ToolNumber, highest wear first; pageSize above 100 is clamped to 100
+GET {{api}}/api/v1/tools?q=reamer&sort=-currentWear&pageSize=5000
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Sort outside the whitelist: 400 ProblemDetails with errors.Sort
 GET {{api}}/api/v1/tools?sort=%3B%20DROP%20TABLE%20Tools--
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### One tool: 200, or 404 ProblemDetails
+### A query parameter the endpoint does not know: 400, not silently ignored
+GET {{api}}/api/v1/tools?search=reamer
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### One tool: 200 with an ETag, or 404 ProblemDetails
 GET {{api}}/api/v1/tools/1
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Create a tool: 201 with a Location header; 409 Tool.DuplicateToolNumber on a second run; 403 for the operator
+### Create a tool: 201 with a Location header; 409 Tool.DuplicateToolNumber while it exists; 403 for the operator
 # @name createTool
 POST {{api}}/api/v1/tools
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
@@ -70,35 +81,57 @@ Content-Type: application/json
 { "toolNumber": "EM-0100", "name": "Solid carbide end mill 6 mm 3F", "type": "EndMill", "diameterMm": 6.0,
   "coating": "AlTiN", "maxWearLimit": 0.25, "storageBin": "A-10" }
 
-### Update the description (ToolNumber, CurrentWear and Status are not editable here)
+### Edit its description. If-Match carries the version you read: 428 without it, 412 once the tool has changed
 PUT {{api}}/api/v1/tools/{{createTool.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
+If-Match: "{{createTool.response.body.$.version}}"
 
 { "name": "Solid carbide end mill 6 mm 3F long", "type": "EndMill", "diameterMm": 6.0, "coating": null,
   "maxWearLimit": 0.25, "storageBin": "A-11" }
 
-### Change the status (FR-2.3): 409 Tool.RetireWhileAssigned for an assigned tool such as EM-0001
+### Change the status (FR-2.3): 409 Tool.RetireWhileAssigned for a mounted tool such as EM-0001
 PATCH {{api}}/api/v1/tools/1
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "status": "Retired" }
 
-### Delete a tool: Admin only (403 for the supervisor); 409 Tool.HasHistory for a tool with history
+### Soft delete (Supervisor): 204; gone from lists, history kept. 409 Tool.DeleteWhileAssigned for a mounted tool
 DELETE {{api}}/api/v1/tools/{{createTool.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+
+### Delete for good (Admin): 204 for a tool without history, deleted or not; 403 for the supervisor
+DELETE {{api}}/api/v1/tools/{{createTool.response.body.$.id}}/permanent
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+
+### A tool with history can never be deleted for good: 409 Tool.HasHistory
+DELETE {{api}}/api/v1/tools/1/permanent
+Authorization: Bearer {{admin.response.body.$.accessToken}}
 
 ### Machines: the same paging, sorting and filtering contract
 GET {{api}}/api/v1/machines?page=1&pageSize=3&sort=-machineNumber&status=Idle
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
+### One machine with its mounted tools and open orders (FR-3.2)
+GET {{api}}/api/v1/machines/1
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
 ### Create a machine: 201; 409 Machine.DuplicateMachineNumber on a second run
+# @name createMachine
 POST {{api}}/api/v1/machines
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "machineNumber": "M-09", "name": "5-axis mill", "type": "Mill", "location": "Hall 2 / Bay 1" }
+
+### Edit it, again with If-Match
+PUT {{api}}/api/v1/machines/{{createMachine.response.body.$.id}}
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+If-Match: "{{createMachine.response.body.$.version}}"
+
+{ "name": "5-axis mill", "type": "Mill", "location": "Hall 2 / Bay 4", "status": "Idle" }
 
 ### Assign a tool (FR-4.1): 201 and the tool becomes InUse; a second run is 409 Tool.AlreadyAssigned.
 ### Also 409 Tool.NotAvailable for a Worn/Retired tool (EM-0005, EM-0006) and Machine.InMaintenance for M-06 (id 6).
@@ -117,7 +150,16 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 POST {{api}}/api/v1/tools/3/assignments/current/release
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Log an inspection (FR-6.1): 201; the inspector and the UTC time come from the token and the server clock
+### Where a tool has been (FR-4.4), newest first
+GET {{api}}/api/v1/tools/1/assignments?pageSize=5
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Which tools a machine has had, newest first
+GET {{api}}/api/v1/machines/1/assignments?pageSize=5
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Log an inspection (FR-6.1): 201; the inspector and the UTC time come from the token and the server clock.
+### The wear becomes the tool's wear, and at its limit the tool is flagged Worn.
 POST {{api}}/api/v1/tools/3/inspections
 Authorization: Bearer {{login.response.body.$.accessToken}}
 Content-Type: application/json
@@ -128,8 +170,16 @@ Content-Type: application/json
 GET {{api}}/api/v1/tools/3/inspections?page=1&pageSize=5
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Orders (FR-5.3 basic): paged, filtered by status and machineId
+### Orders (FR-5.3): filtered by status and machineId
 GET {{api}}/api/v1/orders?page=1&pageSize=5&status=InProgress&machineId=4
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Overdue orders, oldest due date first (FR-5.4)
+GET {{api}}/api/v1/orders?overdueOnly=true&sort=dueDate
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### By priority and due date range
+GET {{api}}/api/v1/orders?priority=High&dueFrom=2027-01-01&dueTo=2027-12-31
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
 ### Create a Draft order (FR-5.1, Supervisor): 201; 409 Order.DuplicateOrderNumber on a second run
@@ -138,12 +188,14 @@ POST {{api}}/api/v1/orders
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
-{ "orderNumber": "TT-9001", "partNumber": "P-77", "quantity": 10, "priority": "Normal", "dueDate": "2026-12-01", "machineId": 1 }
+{ "orderNumber": "TT-9001", "partNumber": "P-77", "quantity": 10, "priority": "Normal", "dueDate": "2027-03-01",
+  "machineId": 1 }
 
-### Edit it while it is a Draft: 200; after release the same request is 409 Order.NotEditable
+### Edit it while it is a Draft: 200 (428 without If-Match, 412 with an old version; after release 409 Order.NotEditable)
 PATCH {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
+If-Match: "{{newOrder.response.body.$.version}}"
 
 { "quantity": 12 }
 
@@ -176,3 +228,7 @@ Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "reason": "Customer withdrew" }
+
+### The audit log (FR-9.2, Admin; 403 for everyone else): filters entityType, entityId, userId, from, to
+GET {{api}}/api/v1/audit?entityType=ProductionOrder&pageSize=5
+Authorization: Bearer {{admin.response.body.$.accessToken}}
