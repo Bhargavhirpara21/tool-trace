@@ -6,7 +6,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Orders;
 
-/// <summary>Request for <c>GET /api/orders/{id}</c>.</summary>
+/// <summary>Request for <c>GET /api/v1/orders/{id}</c>.</summary>
 /// <param name="Id">The order's database id.</param>
 public sealed record GetOrderByIdRequest(int Id);
 

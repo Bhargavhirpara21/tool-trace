@@ -16,7 +16,7 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="Coating">Surface coating, or null when uncoated.</param>
 /// <param name="MaxWearLimit">Wear (mm) at which the tool must come out of service.</param>
 /// <param name="CurrentWear">Latest measured wear (mm); changed only by inspections.</param>
-/// <param name="Status">Lifecycle status; changed only through <c>PATCH /api/tools/{id}</c>.</param>
+/// <param name="Status">Lifecycle status; changed only through <c>PATCH /api/v1/tools/{id}</c>.</param>
 /// <param name="StorageBin">Home storage location.</param>
 /// <param name="HasActiveAssignment">Whether the tool is currently mounted on a machine.</param>
 /// <param name="Version">Changes on every write; send it back as the <c>If-Match</c> ETag when you edit the tool.</param>
@@ -68,7 +68,7 @@ public sealed record ToolResponse(
         version);
 }
 
-/// <summary>The columns <c>GET /api/tools</c> can be sorted by; the default is <c>toolNumber</c>.</summary>
+/// <summary>The columns <c>GET /api/v1/tools</c> can be sorted by; the default is <c>toolNumber</c>.</summary>
 public static class ToolSorts
 {
     public static readonly SortMap<Tool> Map = new SortMap<Tool>("toolNumber", tool => tool.Id)

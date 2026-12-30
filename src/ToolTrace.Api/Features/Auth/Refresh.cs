@@ -10,7 +10,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Auth;
 
-/// <summary>Request for <c>POST /api/auth/refresh</c>.</summary>
+/// <summary>Request for <c>POST /api/v1/auth/refresh</c>.</summary>
 /// <param name="RefreshToken">The refresh token from the last login or refresh. It can be used exactly once.</param>
 public sealed record RefreshRequest(string RefreshToken);
 

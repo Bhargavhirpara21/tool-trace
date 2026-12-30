@@ -8,7 +8,7 @@ using ToolTrace.Domain.Orders;
 namespace ToolTrace.Api.Features.Orders;
 
 /// <summary>
-/// One endpoint per trigger: <c>POST /api/orders/{id}/release|start|finish|approve|reject|cancel</c>. Each carries the
+/// One endpoint per trigger: <c>POST /api/v1/orders/{id}/release|start|finish|approve|reject|cancel</c>. Each carries the
 /// role policy of its PRD §5.2 row (403 before the handler runs); the domain checks the same roles again, plus the
 /// state and the guards (409 naming the rule). Reject and cancel need a body with the note / reason (400 without).
 /// </summary>

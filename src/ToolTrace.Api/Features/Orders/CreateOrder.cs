@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Orders;
 
-/// <summary>Request for <c>POST /api/orders</c>. A new order is always a Draft.</summary>
+/// <summary>Request for <c>POST /api/v1/orders</c>. A new order is always a Draft.</summary>
 /// <param name="OrderNumber">Unique business key: upper-case letters and digits in dash-separated groups, e.g. <c>PO-2026-0021</c>.</param>
 /// <param name="PartNumber">Drawing / part number.</param>
 /// <param name="Description">Free text; optional.</param>
@@ -125,7 +125,7 @@ public static class CreateOrderEndpoint
                 new Dictionary<string, string[]> { ["MachineId"] = [result.MachineError!] });
         }
 
-        // By route name, so the Location header follows the /api prefix when WP3.1 versions it.
+        // By route name, so the Location header carries the version prefix of the request.
         return TypedResults.CreatedAtRoute(order, GetOrderByIdEndpoint.RouteName, new { id = order.Id });
     }
 }

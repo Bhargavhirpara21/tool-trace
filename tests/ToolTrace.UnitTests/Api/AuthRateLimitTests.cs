@@ -28,12 +28,12 @@ public sealed class AuthRateLimitTests(ThrottledPipelineApp app) : IClassFixture
 
         for (int request = 1; request <= 2; request++)
         {
-            using HttpResponseMessage allowed = await app.Client.PostAsJsonAsync("/api/auth/login", body);
+            using HttpResponseMessage allowed = await app.Client.PostAsJsonAsync("/api/v1/auth/login", body);
             Assert.Equal(HttpStatusCode.BadRequest, allowed.StatusCode);
         }
 
         // The bucket is shared by the three token endpoints: switching path does not get a fresh one.
-        using HttpResponseMessage refused = await app.Client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = "" });
+        using HttpResponseMessage refused = await app.Client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "" });
 
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
         Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
@@ -42,7 +42,7 @@ public sealed class AuthRateLimitTests(ThrottledPipelineApp app) : IClassFixture
         Assert.Equal(AuthRateLimiting.RejectedDetail, problem.RootElement.GetProperty("detail").GetString());
 
         // Reading who you are is not limited.
-        using HttpResponseMessage me = await app.Client.GetAsync(new Uri("/api/auth/me", UriKind.Relative));
+        using HttpResponseMessage me = await app.Client.GetAsync(new Uri("/api/v1/auth/me", UriKind.Relative));
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
     }
 }

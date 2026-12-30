@@ -60,7 +60,7 @@ public sealed class HealthEndpointTests(DevelopmentPipelineApp app) : IClassFixt
 
         (HttpStatusCode status, JsonElement document) = await GetAsync("/swagger/v1/swagger.json");
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.True(document.GetProperty("paths").TryGetProperty("/api/tools/{id}", out _));
+        Assert.True(document.GetProperty("paths").TryGetProperty("/api/v1/tools/{id}", out _));
     }
 
     private async Task<(HttpStatusCode Status, JsonElement Body)> GetAsync(string path)

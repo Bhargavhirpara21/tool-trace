@@ -102,7 +102,7 @@ public abstract class ErrorContractTests<TApp>(TApp app)
     [Fact]
     public async Task An_unknown_route_is_a_404_problem_with_a_trace_id()
     {
-        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/api/tools/does-not-exist", UriKind.Relative));
+        HttpResponseMessage response = await app.Client.GetAsync(new Uri("/api/v1/tools/does-not-exist", UriKind.Relative));
 
         (await AssertProblemAsync(response, HttpStatusCode.NotFound)).Dispose();
     }
@@ -153,7 +153,7 @@ public abstract class ErrorContractTests<TApp>(TApp app)
         using JsonDocument rule = await AssertProblemAsync(await GetAsync("/test/rule", accept), HttpStatusCode.Conflict);
         Assert.Equal("Order.InvalidTransition", rule.RootElement.GetProperty("rule").GetString());
 
-        (await AssertProblemAsync(await GetAsync("/api/nope", accept), HttpStatusCode.NotFound)).Dispose();
+        (await AssertProblemAsync(await GetAsync("/api/v1/nope", accept), HttpStatusCode.NotFound)).Dispose();
 
         using JsonDocument invalid = await AssertProblemAsync(await GetAsync("/test/query/0", accept), HttpStatusCode.BadRequest);
         Assert.True(invalid.RootElement.GetProperty("errors").TryGetProperty("N", out _));

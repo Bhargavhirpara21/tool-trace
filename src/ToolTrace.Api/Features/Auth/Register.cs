@@ -10,7 +10,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Auth;
 
-/// <summary>Request for <c>POST /api/auth/register</c>. There is deliberately no role field.</summary>
+/// <summary>Request for <c>POST /api/v1/auth/register</c>. There is deliberately no role field.</summary>
 /// <param name="Email">The new account's e-mail, also its user name.</param>
 /// <param name="Password">At least 8 characters with upper case, lower case, a digit and a symbol.</param>
 public sealed record RegisterRequest(string Email, string Password);
@@ -113,7 +113,7 @@ public static class RegisterEndpoint
 
         if (result.Tokens is { } tokens)
         {
-            return TypedResults.Created("/api/auth/me", tokens);
+            return TypedResults.Created("/api/v1/auth/me", tokens);
         }
 
         if (result.EmailTaken)

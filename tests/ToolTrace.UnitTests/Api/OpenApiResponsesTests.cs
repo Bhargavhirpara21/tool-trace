@@ -11,17 +11,17 @@ namespace ToolTrace.UnitTests.Api;
 public sealed class OpenApiResponsesTests(DevelopmentPipelineApp app) : IClassFixture<DevelopmentPipelineApp>
 {
     [Theory]
-    [InlineData("/api/tools/{id}", "put", "409")]
-    [InlineData("/api/tools/{id}", "patch", "409")]
-    [InlineData("/api/orders/{id}", "patch", "409")]
-    [InlineData("/api/orders/{id}/release", "post", "409")]
-    [InlineData("/api/tools/{id}/assignments", "post", "409")]
-    [InlineData("/api/tools/{id}/assignments/current/release", "post", "409")]
-    [InlineData("/api/tools/{id}/assignments", "post", "404")]
-    [InlineData("/api/tools/{id}/inspections", "post", "404")]
-    [InlineData("/api/machines/{id}", "put", "404")]
-    [InlineData("/api/auth/login", "post", "423")]
-    [InlineData("/api/auth/login", "post", "401")]
+    [InlineData("/api/v1/tools/{id}", "put", "409")]
+    [InlineData("/api/v1/tools/{id}", "patch", "409")]
+    [InlineData("/api/v1/orders/{id}", "patch", "409")]
+    [InlineData("/api/v1/orders/{id}/release", "post", "409")]
+    [InlineData("/api/v1/tools/{id}/assignments", "post", "409")]
+    [InlineData("/api/v1/tools/{id}/assignments/current/release", "post", "409")]
+    [InlineData("/api/v1/tools/{id}/assignments", "post", "404")]
+    [InlineData("/api/v1/tools/{id}/inspections", "post", "404")]
+    [InlineData("/api/v1/machines/{id}", "put", "404")]
+    [InlineData("/api/v1/auth/login", "post", "423")]
+    [InlineData("/api/v1/auth/login", "post", "401")]
     public async Task The_operation_declares_the_status_it_can_return(string path, string method, string status)
     {
         JsonElement responses = await ResponsesAsync(path, method);
@@ -30,11 +30,11 @@ public sealed class OpenApiResponsesTests(DevelopmentPipelineApp app) : IClassFi
     }
 
     [Theory]
-    [InlineData("/api/tools/{id}", "put")]
-    [InlineData("/api/machines/{id}", "put")]
-    [InlineData("/api/orders/{id}", "patch")]
-    [InlineData("/api/orders", "post")]
-    [InlineData("/api/auth/login", "post")]
+    [InlineData("/api/v1/tools/{id}", "put")]
+    [InlineData("/api/v1/machines/{id}", "put")]
+    [InlineData("/api/v1/orders/{id}", "patch")]
+    [InlineData("/api/v1/orders", "post")]
+    [InlineData("/api/v1/auth/login", "post")]
     public async Task An_operation_with_a_body_declares_the_400_for_an_unreadable_or_invalid_body(string path, string method)
     {
         JsonElement responses = await ResponsesAsync(path, method);

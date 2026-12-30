@@ -21,7 +21,7 @@ public sealed class SignInTests(SqlServerApp app)
         foreach (DemoUser demo in DemoUsers.All)
         {
             using HttpClient client = await app.SignedInAsync(demo.Email);
-            MeResponse me = await client.GetAsync(new Uri("/api/auth/me", UriKind.Relative)).ReadAsync<MeResponse>();
+            MeResponse me = await client.GetAsync(new Uri("/api/v1/auth/me", UriKind.Relative)).ReadAsync<MeResponse>();
             Assert.Equal([demo.Role], me.Roles);
         }
     }
@@ -46,11 +46,11 @@ public sealed class SignInTests(SqlServerApp app)
     {
         using HttpClient client = app.CreateClient();
         string email = await RegisterAsync(client);
-        AuthTokensResponse signedIn = await client.PostAsJsonAsync("/api/auth/login", new { email, password = Password })
+        AuthTokensResponse signedIn = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password })
             .ReadAsync<AuthTokensResponse>();
 
         HttpResponseMessage[] answers = await Task.WhenAll(Enumerable.Range(0, 5)
-            .Select(_ => client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = signedIn.RefreshToken })));
+            .Select(_ => client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = signedIn.RefreshToken })));
 
         HttpResponseMessage winner = Assert.Single(answers, response => response.StatusCode == HttpStatusCode.OK);
         Assert.All(answers.Where(response => response != winner),
@@ -59,7 +59,7 @@ public sealed class SignInTests(SqlServerApp app)
         // A replayed token means two parties hold it, so the winner's new token is revoked as well.
         AuthTokensResponse next = (await winner.Content.ReadFromJsonAsync<AuthTokensResponse>(SqlServerApp.Json))!;
         using HttpResponseMessage afterwards =
-            await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = next.RefreshToken });
+            await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = next.RefreshToken });
         Assert.Equal(HttpStatusCode.Unauthorized, afterwards.StatusCode);
     }
 
@@ -70,7 +70,7 @@ public sealed class SignInTests(SqlServerApp app)
         string email = $"{Guid.NewGuid():N}@tooltrace.test";
 
         HttpResponseMessage[] answers = await Task.WhenAll(Enumerable.Range(0, 5)
-            .Select(_ => client.PostAsJsonAsync("/api/auth/register", new { email, password = Password })));
+            .Select(_ => client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = Password })));
 
         Assert.Single(answers, response => response.StatusCode == HttpStatusCode.Created);
         Assert.Equal(4, answers.Count(response => response.StatusCode == HttpStatusCode.Conflict));
@@ -80,14 +80,14 @@ public sealed class SignInTests(SqlServerApp app)
     {
         string email = $"{Guid.NewGuid():N}@tooltrace.test";
         using HttpResponseMessage response =
-            await client.PostAsJsonAsync("/api/auth/register", new { email, password = Password });
+            await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = Password });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return email;
     }
 
     private static async Task<HttpStatusCode> LoginStatusAsync(HttpClient client, string email, string password)
     {
-        using HttpResponseMessage response = await client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        using HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
         return response.StatusCode;
     }
 }

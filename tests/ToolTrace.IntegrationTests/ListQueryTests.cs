@@ -12,14 +12,14 @@ public sealed class ListQueryTests(SqlServerApp app)
         using HttpClient client = await app.AsSupervisorAsync();
         List<string> paths =
         [
-            "/api/tools?type=EndMill&status=Available&search=mill",
-            "/api/orders?status=Draft&machineId=1",
-            "/api/tools/1/inspections",
-            "/api/tools/1/inspections?sort=measuredAtUtc",
+            "/api/v1/tools?type=EndMill&status=Available&search=mill",
+            "/api/v1/orders?status=Draft&machineId=1",
+            "/api/v1/tools/1/inspections",
+            "/api/v1/tools/1/inspections?sort=measuredAtUtc",
         ];
-        Add("/api/tools", "toolNumber", "name", "type", "status", "diameterMm", "currentWear", "storageBin");
-        Add("/api/machines", "machineNumber", "name", "type", "status", "location");
-        Add("/api/orders", "orderNumber", "partNumber", "quantity", "dueDate", "status");
+        Add("/api/v1/tools", "toolNumber", "name", "type", "status", "diameterMm", "currentWear", "storageBin");
+        Add("/api/v1/machines", "machineNumber", "name", "type", "status", "location");
+        Add("/api/v1/orders", "orderNumber", "partNumber", "quantity", "dueDate", "status");
 
         foreach (string path in paths)
         {

@@ -6,7 +6,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Machines;
 
-/// <summary>Request for <c>GET /api/machines/{id}</c>.</summary>
+/// <summary>Request for <c>GET /api/v1/machines/{id}</c>.</summary>
 /// <param name="Id">The machine's database id.</param>
 public sealed record GetMachineByIdRequest(int Id);
 

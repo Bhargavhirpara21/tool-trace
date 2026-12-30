@@ -21,13 +21,13 @@ public sealed class OpenApiSecurityTests(DevelopmentPipelineApp app) : IClassFix
     }
 
     [Theory]
-    [InlineData("/api/auth/me", "get", true)]
-    [InlineData("/api/tools/{id}", "delete", true)]
-    [InlineData("/api/tools", "get", true)]
-    [InlineData("/api/machines", "post", true)]
-    [InlineData("/api/auth/login", "post", false)]
-    [InlineData("/api/auth/register", "post", false)]
-    [InlineData("/api/auth/refresh", "post", false)]
+    [InlineData("/api/v1/auth/me", "get", true)]
+    [InlineData("/api/v1/tools/{id}", "delete", true)]
+    [InlineData("/api/v1/tools", "get", true)]
+    [InlineData("/api/v1/machines", "post", true)]
+    [InlineData("/api/v1/auth/login", "post", false)]
+    [InlineData("/api/v1/auth/register", "post", false)]
+    [InlineData("/api/v1/auth/refresh", "post", false)]
     public async Task Only_operations_that_need_a_token_carry_the_security_requirement(string path, string method,
         bool secured)
     {

@@ -25,11 +25,11 @@ public sealed class ShopFloorTests(SqlServerApp app)
         ToolResponse tool = await supervisor.CreateToolAsync();
 
         LogInspectionResponse logged = await supervisor
-            .PostAsJsonAsync($"/api/tools/{tool.Id}/inspections", new { measuredWear = 0.3, passed = false })
+            .PostAsJsonAsync($"/api/v1/tools/{tool.Id}/inspections", new { measuredWear = 0.3, passed = false })
             .ReadAsync<LogInspectionResponse>();
 
         Assert.Equal(ToolStatus.Worn, logged.ToolStatus);
-        ToolResponse stored = await supervisor.GetAsync(new Uri($"/api/tools/{tool.Id}", UriKind.Relative))
+        ToolResponse stored = await supervisor.GetAsync(new Uri($"/api/v1/tools/{tool.Id}", UriKind.Relative))
             .ReadAsync<ToolResponse>();
         Assert.Equal(ToolStatus.Worn, stored.Status);
         Assert.Equal(0.3m, stored.CurrentWear);
@@ -67,7 +67,7 @@ public sealed class ShopFloorTests(SqlServerApp app)
         using HttpClient supervisor = await app.AsSupervisorAsync();
         MachineResponse machine = await supervisor.CreateMachineAsync();
         OrderResponse order = await supervisor.CreateOrderAsync(machine.Id);
-        string path = $"/api/orders/{order.Id}";
+        string path = $"/api/v1/orders/{order.Id}";
 
         OrderResponse kept = await supervisor.SendIfMatchAsync(HttpMethod.Patch, path, new { quantity = 9 }, order.Version)
             .ReadAsync<OrderResponse>();
@@ -85,12 +85,12 @@ public sealed class ShopFloorTests(SqlServerApp app)
     {
         using HttpClient supervisor = await app.AsSupervisorAsync();
         PagedResult<OrderResponse> drafts = await supervisor
-            .GetAsync(new Uri("/api/orders?status=Draft&pageSize=100", UriKind.Relative))
+            .GetAsync(new Uri("/api/v1/orders?status=Draft&pageSize=100", UriKind.Relative))
             .ReadAsync<PagedResult<OrderResponse>>();
         OrderResponse nozzle = Assert.Single(drafts.Items, o => o.OrderNumber == "PO-2026-0020");
 
         using HttpResponseMessage refused =
-            await supervisor.PostAsync(new Uri($"/api/orders/{nozzle.Id}/release", UriKind.Relative), content: null);
+            await supervisor.PostAsync(new Uri($"/api/v1/orders/{nozzle.Id}/release", UriKind.Relative), content: null);
 
         Assert.Equal(OrderRules.QuantityRequired, await RuleOfAsync(refused));
     }
@@ -103,26 +103,26 @@ public sealed class ShopFloorTests(SqlServerApp app)
         ToolResponse tool = await supervisor.CreateToolAsync();
         MachineResponse machine = await supervisor.CreateMachineAsync();
         using HttpResponseMessage assigned =
-            await supervisor.PostAsJsonAsync($"/api/tools/{tool.Id}/assignments", new { machineId = machine.Id });
+            await supervisor.PostAsJsonAsync($"/api/v1/tools/{tool.Id}/assignments", new { machineId = machine.Id });
         using HttpResponseMessage released = await supervisor.PostAsync(
-            new Uri($"/api/tools/{tool.Id}/assignments/current/release", UriKind.Relative), content: null);
+            new Uri($"/api/v1/tools/{tool.Id}/assignments/current/release", UriKind.Relative), content: null);
         Assert.Equal(HttpStatusCode.OK, released.StatusCode);
 
-        using HttpResponseMessage refused = await admin.DeleteAsync(new Uri($"/api/tools/{tool.Id}", UriKind.Relative));
+        using HttpResponseMessage refused = await admin.DeleteAsync(new Uri($"/api/v1/tools/{tool.Id}", UriKind.Relative));
 
         Assert.Equal(ToolRules.HasHistory, await RuleOfAsync(refused));
     }
 
     private static async Task TransitionAsync(HttpClient client, int orderId, string trigger) =>
-        await client.PostAsync(new Uri($"/api/orders/{orderId}/{trigger}", UriKind.Relative), content: null)
+        await client.PostAsync(new Uri($"/api/v1/orders/{orderId}/{trigger}", UriKind.Relative), content: null)
             .ReadAsync<OrderResponse>();
 
     private static async Task<HttpResponseMessage> PutStatusAsync(HttpClient client, int machineId, string status)
     {
-        MachineResponse current = await client.GetAsync(new Uri($"/api/machines/{machineId}", UriKind.Relative))
+        MachineResponse current = await client.GetAsync(new Uri($"/api/v1/machines/{machineId}", UriKind.Relative))
             .ReadAsync<MachineResponse>();
         object body = new { name = current.Name, type = current.Type.ToString(), status, location = current.Location };
-        return await client.SendIfMatchAsync(HttpMethod.Put, $"/api/machines/{machineId}", body, current.Version);
+        return await client.SendIfMatchAsync(HttpMethod.Put, $"/api/v1/machines/{machineId}", body, current.Version);
     }
 
     private static async Task<string?> RuleOfAsync(HttpResponseMessage response)

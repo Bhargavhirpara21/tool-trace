@@ -87,7 +87,7 @@ public sealed class SqlServerApp : IAsyncLifetime
     public async Task<HttpClient> SignedInAsync(string email, string password = DemoUsers.Password)
     {
         HttpClient client = CreateClient();
-        using HttpResponseMessage response = await client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        using HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password });
         response.EnsureSuccessStatusCode();
         AuthTokensResponse tokens = (await response.Content.ReadFromJsonAsync<AuthTokensResponse>(Json))!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);

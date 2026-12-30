@@ -8,11 +8,11 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Orders;
 
-/// <summary>Body of <c>POST /api/orders/{id}/reject</c>.</summary>
+/// <summary>Body of <c>POST /api/v1/orders/{id}/reject</c>.</summary>
 /// <param name="Note">Why QualityCheck failed; required.</param>
 public sealed record RejectOrderRequest(string? Note);
 
-/// <summary>Body of <c>POST /api/orders/{id}/cancel</c>.</summary>
+/// <summary>Body of <c>POST /api/v1/orders/{id}/cancel</c>.</summary>
 /// <param name="Reason">Why the order is cancelled; required.</param>
 public sealed record CancelOrderRequest(string? Reason);
 

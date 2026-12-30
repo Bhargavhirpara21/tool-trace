@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using ToolTrace.Api.Common.Errors;
 using ToolTrace.Api.Common.Handlers;
-using ToolTrace.Api.Common.OpenApi;
+using ToolTrace.Api.Common.Versioning;
 
 namespace ToolTrace.Api.Common;
 
@@ -60,7 +60,7 @@ public static class ApiPlatform
         services.AddValidatorsFromAssembly(typeof(ApiPlatform).Assembly);
         services.AddHandlersFromAssembly(typeof(ApiPlatform).Assembly);
 
-        services.AddApiDocumentation();
+        services.AddVersionedApi();
 
         return services;
     }

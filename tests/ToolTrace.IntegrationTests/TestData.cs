@@ -23,15 +23,15 @@ public static class TestData
     };
 
     public static Task<ToolResponse> CreateToolAsync(this HttpClient supervisor) =>
-        supervisor.PostAsJsonAsync("/api/tools", ToolBody()).ReadAsync<ToolResponse>();
+        supervisor.PostAsJsonAsync("/api/v1/tools", ToolBody()).ReadAsync<ToolResponse>();
 
     public static Task<MachineResponse> CreateMachineAsync(this HttpClient supervisor) =>
-        supervisor.PostAsJsonAsync("/api/machines",
+        supervisor.PostAsJsonAsync("/api/v1/machines",
             new { machineNumber = Number("M"), name = "Test mill", type = "Mill", status = "Idle", location = "Hall T" })
             .ReadAsync<MachineResponse>();
 
     public static Task<OrderResponse> CreateOrderAsync(this HttpClient supervisor, int? machineId, int quantity = 5) =>
-        supervisor.PostAsJsonAsync("/api/orders",
+        supervisor.PostAsJsonAsync("/api/v1/orders",
             new { orderNumber = Number("PO"), partNumber = "P-1", quantity, dueDate = "2027-03-01", machineId })
             .ReadAsync<OrderResponse>();
 }

@@ -12,7 +12,7 @@ namespace ToolTrace.Api.Features.Auth;
 /// <summary>The token pair returned by register, login and refresh.</summary>
 /// <param name="AccessToken">Signed JWT (HS256) for the <c>Authorization: Bearer</c> header.</param>
 /// <param name="AccessTokenExpiresAtUtc">When the access token stops being accepted (its <c>exp</c> claim).</param>
-/// <param name="RefreshToken">Opaque, single-use token for <c>POST /api/auth/refresh</c>.</param>
+/// <param name="RefreshToken">Opaque, single-use token for <c>POST /api/v1/auth/refresh</c>.</param>
 /// <param name="RefreshTokenExpiresAtUtc">
 /// When the refresh token expires if it is never used; never later than the absolute end of its family (30 days after
 /// the sign-in by default), after which the client must sign in again.

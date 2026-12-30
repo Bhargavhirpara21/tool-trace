@@ -20,7 +20,7 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
     [Fact]
     public async Task Me_without_a_token_is_a_401_problem_with_a_bearer_challenge()
     {
-        using HttpResponseMessage response = await app.Client.GetAsync("/api/auth/me");
+        using HttpResponseMessage response = await app.Client.GetAsync("/api/v1/auth/me");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("Bearer", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
@@ -32,7 +32,7 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
     {
         AccessToken token = app.Tokens.Create(WellKnownUserIds.Operator, "operator@tooltrace.demo", [RoleNames.Operator]);
 
-        using HttpResponseMessage response = await SendAsync("/api/auth/me", token.Token);
+        using HttpResponseMessage response = await SendAsync("/api/v1/auth/me", token.Token);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         MeResponse? me = await response.Content.ReadFromJsonAsync<MeResponse>();
@@ -63,7 +63,7 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
             _ => "not-a-jwt",
         };
 
-        using HttpResponseMessage response = await SendAsync("/api/auth/me", token);
+        using HttpResponseMessage response = await SendAsync("/api/v1/auth/me", token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         await AssertProblemAsync(response, 401);
@@ -75,7 +75,7 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
     }
 
     [Theory]
-    [InlineData("/api/auth/me")]
+    [InlineData("/api/v1/auth/me")]
     [InlineData("/test/actor")]
     public async Task A_valid_token_whose_user_no_longer_exists_is_a_401_problem(string path)
     {
@@ -138,7 +138,7 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
     public async Task Login_is_anonymous_so_an_invalid_body_reaches_validation_instead_of_a_401()
     {
         using HttpResponseMessage response =
-            await app.Client.PostAsJsonAsync("/api/auth/login", new { email = "", password = "" });
+            await app.Client.PostAsJsonAsync("/api/v1/auth/login", new { email = "", password = "" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         JsonElement problem = await AssertProblemAsync(response, 400);

@@ -9,7 +9,7 @@ using ToolTrace.Infrastructure.Persistence;
 
 namespace ToolTrace.Api.Features.Machines;
 
-/// <summary>Query string of <c>GET /api/machines</c>.</summary>
+/// <summary>Query string of <c>GET /api/v1/machines</c>.</summary>
 /// <param name="Page">1-based page number (default 1).</param>
 /// <param name="PageSize">Items per page (default 20, at most 100; larger values are clamped).</param>
 /// <param name="Sort">machineNumber (default), name, type, status or location; prefix '-' for descending.</param>
