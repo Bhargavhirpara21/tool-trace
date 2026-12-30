@@ -38,6 +38,8 @@
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <!-- In-memory server for database-free tests of the HTTP pipeline (validation, ProblemDetails). -->
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <!-- MIT. The whole application on an in-memory server, for the tests against a real SQL Server. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <!-- MIT. Database-free handler tests: the assign/release conflict branches with a simulated SQL Server error. -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
     <!-- MIT. The audit interceptor tests: a real relational database (constraints, transactions) in memory. -->
