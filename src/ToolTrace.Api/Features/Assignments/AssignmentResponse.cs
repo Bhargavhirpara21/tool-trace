@@ -15,6 +15,7 @@ namespace ToolTrace.Api.Features.Assignments;
 /// <param name="ReleasedAtUtc">When it was released (UTC); null while the assignment is active.</param>
 /// <param name="AssignedByUserId">The user who made the assignment, taken from their access token.</param>
 /// <param name="IsActive">Whether the tool is still on the machine.</param>
+/// <param name="IsToolDeleted">Whether the tool has since been deleted (only a machine's history still shows those).</param>
 public sealed record AssignmentResponse(
     int Id,
     int ToolId,
@@ -24,7 +25,8 @@ public sealed record AssignmentResponse(
     DateTime AssignedAtUtc,
     DateTime? ReleasedAtUtc,
     string AssignedByUserId,
-    bool IsActive)
+    bool IsActive,
+    bool IsToolDeleted)
 {
     /// <summary>Entity to DTO inside the SQL statement; the two business keys come from joins of the same SELECT.</summary>
     public static readonly Expression<Func<ToolAssignment, AssignmentResponse>> Projection = assignment =>
@@ -37,7 +39,8 @@ public sealed record AssignmentResponse(
             assignment.AssignedAtUtc,
             assignment.ReleasedAtUtc,
             assignment.AssignedByUserId,
-            assignment.ReleasedAtUtc == null);
+            assignment.ReleasedAtUtc == null,
+            assignment.Tool.IsDeleted);
 
     /// <summary>The DTO of an assignment whose tool and machine are already in memory.</summary>
     public static AssignmentResponse From(ToolAssignment assignment, Tool tool, Machine machine)
@@ -55,6 +58,7 @@ public sealed record AssignmentResponse(
             assignment.AssignedAtUtc,
             assignment.ReleasedAtUtc,
             assignment.AssignedByUserId,
-            assignment.IsActive);
+            assignment.IsActive,
+            tool.IsDeleted);
     }
 }

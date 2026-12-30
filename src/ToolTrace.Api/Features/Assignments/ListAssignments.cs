@@ -67,7 +67,10 @@ public sealed class ListToolAssignmentsHandler(ToolTraceDbContext db)
     }
 }
 
-/// <summary>FR-4.4 per machine: one lookup for the 404, then the page and the count.</summary>
+/// <summary>
+/// FR-4.4 per machine: one lookup for the 404, then the page and the count. Deliberately without query filters: the
+/// periods a since-deleted tool spent on the machine are part of the machine's history (FR-2.5).
+/// </summary>
 public sealed class ListMachineAssignmentsHandler(ToolTraceDbContext db)
     : IHandler<ListMachineAssignmentsRequest, PagedResult<AssignmentResponse>?>
 {
@@ -80,6 +83,7 @@ public sealed class ListMachineAssignmentsHandler(ToolTraceDbContext db)
         }
 
         return await db.ToolAssignments
+            .IgnoreQueryFilters()
             .Where(assignment => assignment.MachineId == request.MachineId)
             .ToPagedResultAsync(request, AssignmentSorts.Map, AssignmentResponse.Projection, cancellationToken);
     }

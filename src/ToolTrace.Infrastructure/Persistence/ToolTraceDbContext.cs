@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using ToolTrace.Domain.Assignments;
 using ToolTrace.Domain.Auditing;
@@ -153,6 +154,18 @@ public class ToolTraceDbContext(DbContextOptions<ToolTraceDbContext> options)
         public bool CommitFailed { get; set; }
 
         public int Written { get; set; }
+    }
+
+    /// <summary>
+    /// Tools are soft-deleted (a query filter), their assignments, inspections and documents are not: history stays in
+    /// place. EF warns that such a required navigation can hide rows; where that would matter (the history of a
+    /// machine) the query says <c>IgnoreQueryFilters</c>.
+    /// </summary>
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(optionsBuilder);
+        optionsBuilder.ConfigureWarnings(warnings =>
+            warnings.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

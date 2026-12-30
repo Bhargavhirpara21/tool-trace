@@ -21,6 +21,9 @@ public static class ToolRules
     /// <summary>FR-4.2: there is no open assignment to release.</summary>
     public const string NotAssigned = "Tool.NotAssigned";
 
+    /// <summary>FR-2.5: a mounted tool cannot be deleted; release it first.</summary>
+    public const string DeleteWhileAssigned = "Tool.DeleteWhileAssigned";
+
     /// <summary>A tool with assignment, inspection or document history cannot be hard-deleted.</summary>
     public const string HasHistory = "Tool.HasHistory";
 
