@@ -32,7 +32,8 @@ Content-Type: application/json
 
 { "refreshToken": "{{login.response.body.$.refreshToken}}" }
 
-### Register: 201 with tokens (409 on a second run); the account is always an Operator
+### Register: 201 with tokens (409 on a second run); the account is always an Operator. Only where
+### Accounts:SelfRegistration is on (Development); everywhere else an Admin creates the accounts, see the end
 POST {{api}}/api/v1/auth/register
 Content-Type: application/json
 
@@ -45,7 +46,7 @@ Content-Type: application/json
 
 { "email": "supervisor@tooltrace.demo", "password": "Demo123!" }
 
-### Login as the admin (the audit log, deleting machines and permanent deletes need Admin)
+### Login as the admin (accounts, the audit log, deleting machines and permanent deletes need Admin)
 # @name admin
 POST {{api}}/api/v1/auth/login
 Content-Type: application/json
@@ -56,7 +57,7 @@ Content-Type: application/json
 GET {{api}}/api/v1/tools?page=2&pageSize=5&sort=toolNumber&status=Available
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Tools, text search (q) on Name/ToolNumber, highest wear first; pageSize above 100 is clamped to 100
+### Tools, text search (q) on Name/ToolNumber/ArticleNumber, highest wear first; pageSize above 100 is clamped to 100
 GET {{api}}/api/v1/tools?q=reamer&sort=-currentWear&pageSize=5000
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
@@ -79,7 +80,8 @@ Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "toolNumber": "EM-0100", "name": "Solid carbide end mill 6 mm 3F", "type": "EndMill", "diameterMm": 6.0,
-  "coating": "AlTiN", "maxWearLimit": 0.25, "storageBin": "A-10" }
+  "coating": "AlTiN", "maxWearLimit": 0.25, "storageBin": "A-10", "manufacturer": "Muster Werkzeuge",
+  "articleNumber": "1010 6.0" }
 
 ### Edit its description. If-Match carries the version you read: 428 without it, 412 once the tool has changed
 PUT {{api}}/api/v1/tools/{{createTool.response.body.$.id}}
@@ -88,7 +90,7 @@ Content-Type: application/json
 If-Match: "{{createTool.response.body.$.version}}"
 
 { "name": "Solid carbide end mill 6 mm 3F long", "type": "EndMill", "diameterMm": 6.0, "coating": null,
-  "maxWearLimit": 0.25, "storageBin": "A-11" }
+  "maxWearLimit": 0.25, "storageBin": "A-11", "manufacturer": "Muster Werkzeuge", "articleNumber": "1010 6.0" }
 
 ### Change the status (FR-2.3): 409 Tool.RetireWhileAssigned for a mounted tool such as EM-0001
 PATCH {{api}}/api/v1/tools/1
@@ -178,6 +180,10 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 GET {{api}}/api/v1/orders?overdueOnly=true&sort=dueDate
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
+### Text search (q) on OrderNumber/PartNumber/Description
+GET {{api}}/api/v1/orders?q=housing
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
 ### By priority and due date range
 GET {{api}}/api/v1/orders?priority=High&dueFrom=2027-01-01&dueTo=2027-12-31
 Authorization: Bearer {{login.response.body.$.accessToken}}
@@ -231,4 +237,47 @@ Content-Type: application/json
 
 ### The audit log (FR-9.2, Admin; 403 for everyone else): filters entityType, entityId, userId, from, to
 GET {{api}}/api/v1/audit?entityType=ProductionOrder&pageSize=5
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+
+### Accounts (Admin; 403 for everyone else): filters q, role, status
+GET {{api}}/api/v1/users?role=Operator&status=Active
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+
+### Create an account: 201 with a start password that is shown this once; 409 User.DuplicateEmail on a second run
+# @name newUser
+POST {{api}}/api/v1/users
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "email": "turning@example.com", "role": "Operator" }
+
+### A start password does not sign in: 403 until its owner has replaced it
+POST {{api}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "turning@example.com", "password": "{{newUser.response.body.$.startPassword}}" }
+
+### Replace a password (your own, no token needed): 200 with tokens; every other session of the account ends
+POST {{api}}/api/v1/auth/password
+Content-Type: application/json
+
+{ "email": "turning@example.com", "currentPassword": "{{newUser.response.body.$.startPassword}}", "newPassword": "Lathe-2027!" }
+
+### Another role: 200, and the person has to sign in again; 409 User.OwnAccount for your own account
+PUT {{api}}/api/v1/users/{{newUser.response.body.$.user.id}}/role
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "role": "Supervisor" }
+
+### A forgotten password: 200 with a new start password
+POST {{api}}/api/v1/users/{{newUser.response.body.$.user.id}}/reset-password
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+
+### Somebody leaves: 200; every session ends at once, and the name stays in the history
+POST {{api}}/api/v1/users/{{newUser.response.body.$.user.id}}/deactivate
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+
+### And comes back
+POST {{api}}/api/v1/users/{{newUser.response.body.$.user.id}}/reactivate
 Authorization: Bearer {{admin.response.body.$.accessToken}}
