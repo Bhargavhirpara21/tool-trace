@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ToolTrace.Api.Common.Auth;
@@ -6,6 +7,7 @@ using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
 using ToolTrace.Infrastructure;
 using ToolTrace.Infrastructure.Persistence;
+using ToolTrace.Infrastructure.Persistence.Seeding;
 
 namespace ToolTrace.Api.Commands;
 
@@ -40,6 +42,35 @@ public static partial class StartupCheck
 
         return isValid;
     }
+
+    /// <summary>
+    /// For Development and Demo: updates the database and fills an empty one with the demo data. False when the database
+    /// does not answer or refuses, and the log says why.
+    /// </summary>
+    public static async Task<bool> PrepareDemoDatabaseAsync(this IServiceProvider services, ILogger logger)
+    {
+        try
+        {
+            await services.MigrateDatabaseAsync(logger);
+
+            // A database with data is left alone.
+            await services.SeedDatabaseAsync(SeedDataset.Demo, logger);
+            return true;
+        }
+        catch (Exception exception) when (FindDatabaseFailure(exception) is { } failure)
+        {
+            LogNoDatabase(logger, failure.Message);
+            return false;
+        }
+    }
+
+    /// <summary>What the database itself said; EF Core wraps it when it has given up trying again.</summary>
+    public static DbException? FindDatabaseFailure(Exception? exception) => exception switch
+    {
+        null => null,
+        DbException failure => failure,
+        _ => FindDatabaseFailure(exception.InnerException),
+    };
 
     /// <summary>
     /// False when the application must not start, because its version needs another database schema: it would fail on
@@ -119,6 +150,10 @@ public static partial class StartupCheck
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The application does not start, because of a setting: {Failures}")]
     private static partial void LogInvalidSetting(ILogger logger, string failures);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message =
+        "The application does not start, because the database does not answer or refuses: {Reason}")]
+    private static partial void LogNoDatabase(ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Critical, Message =
         "The database needs {Count} update(s) for this version, so the application does not start. Make a backup, then run the command: {Command}")]

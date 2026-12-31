@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -23,7 +22,8 @@ public static class DatabaseMigrator
 
     public static async Task MigrateDatabaseAsync(this IServiceProvider services, ILogger logger, CancellationToken cancellationToken = default)
     {
-        Stopwatch waiting = Stopwatch.StartNew();
+        TimeProvider time = services.GetRequiredService<TimeProvider>();
+        long start = time.GetTimestamp();
         while (true)
         {
             try
@@ -43,11 +43,11 @@ public static class DatabaseMigrator
                 logger.LogInformation("Applied {Count} migration(s): {Migrations}", pending.Count, string.Join(", ", pending));
                 return;
             }
-            catch (Exception ex) when (waiting.Elapsed < Patience && IsTransient(ex))
+            catch (Exception ex) when (time.GetElapsedTime(start) < Patience && IsTransient(ex))
             {
                 logger.LogWarning("Database not ready yet, trying for {Seconds:0} more seconds: {Reason}",
-                    (Patience - waiting.Elapsed).TotalSeconds, ex.Message);
-                await Task.Delay(RetryDelay, cancellationToken);
+                    (Patience - time.GetElapsedTime(start)).TotalSeconds, ex.Message);
+                await Task.Delay(RetryDelay, time, cancellationToken);
             }
         }
     }

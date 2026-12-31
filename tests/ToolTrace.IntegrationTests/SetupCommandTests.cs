@@ -75,12 +75,7 @@ public sealed class SetupCommandTests
     public async Task A_refused_login_is_named_at_once_when_the_application_starts()
     {
         // EF Core alone would try for a minute, and the check would give up before it hears the reason.
-        await using ServiceProvider services = new ServiceCollection()
-            .AddLogging()
-            .AddInfrastructure(new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:ToolTraceDb"] = WrongLogin })
-                .Build())
-            .BuildServiceProvider();
+        await using ServiceProvider services = ServicesFor(WrongLogin, TimeProvider.System);
         LogMessages log = new();
         Stopwatch watch = Stopwatch.StartNew();
 
@@ -88,6 +83,21 @@ public sealed class SetupCommandTests
 
         Assert.Contains("nobody", Assert.Single(log.Messages), StringComparison.Ordinal);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"It took {watch.Elapsed}.");
+    }
+
+    [SqlServerFact]
+    public async Task A_start_in_Development_tries_for_a_minute_and_then_gives_the_reason()
+    {
+        await using ServiceProvider services = ServicesFor(WrongLogin, new TimeWithoutPauses());
+        LogMessages log = new();
+
+        Assert.False(await services.PrepareDemoDatabaseAsync(log));
+
+        // One attempt every three seconds, the first one at once.
+        Assert.Equal(20, log.Messages.Count(message => message.StartsWith("Database not ready yet", StringComparison.Ordinal)));
+        Assert.StartsWith("The application does not start, because the database does not answer or refuses: ", log.Messages[^1],
+            StringComparison.Ordinal);
+        Assert.Contains("nobody", log.Messages[^1], StringComparison.Ordinal);
     }
 
     [SqlServerFact]
@@ -105,6 +115,14 @@ public sealed class SetupCommandTests
             Environment.SetEnvironmentVariable("Jwt__SigningKey", null);
         }
     }
+
+    private static ServiceProvider ServicesFor(string connectionString, TimeProvider time) => new ServiceCollection()
+        .AddLogging()
+        .AddSingleton(time)
+        .AddInfrastructure(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:ToolTraceDb"] = connectionString })
+            .Build())
+        .BuildServiceProvider();
 
     /// <summary>The test server, with an account that it does not know.</summary>
     private static string WrongLogin => new SqlConnectionStringBuilder(SqlServerFactAttribute.Server!)
@@ -141,6 +159,22 @@ public sealed class SetupCommandTests
             Console.SetOut(originalOutput);
             Console.SetError(originalErrors);
             Environment.SetEnvironmentVariable(ConnectionVariable, null);
+        }
+    }
+
+    /// <summary>A clock on which only the pauses take time, and they are over at once.</summary>
+    private sealed class TimeWithoutPauses : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Add(ref _ticks, dueTime.Ticks);
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
         }
     }
 

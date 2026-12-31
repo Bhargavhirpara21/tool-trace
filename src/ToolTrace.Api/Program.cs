@@ -1,4 +1,3 @@
-using System.Data.Common;
 using ToolTrace.Api.Commands;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
@@ -72,16 +71,12 @@ if (commandLine.Command is { } command)
 
 // D-06 / ADR-006: in Development and Demo the app migrates its own database at startup.
 // An explicit allow-list — never Demo alone, because local `docker compose up` depends on it too.
-if (SeedEnvironments.AllowsSeeding(app.Environment))
+// Everywhere else `setup` updates the database, as a step of its own.
+bool isDatabaseReady = SeedEnvironments.AllowsSeeding(app.Environment)
+    ? await app.Services.PrepareDemoDatabaseAsync(app.Logger)
+    : await app.Services.IsDatabaseReadyAsync(app.Logger);
+if (!isDatabaseReady)
 {
-    await app.Services.MigrateDatabaseAsync(app.Logger);
-
-    // An empty database gets the demo dataset; a populated one is left alone.
-    await app.Services.SeedDatabaseAsync(SeedDataset.Demo, app.Logger);
-}
-else if (!await app.Services.IsDatabaseReadyAsync(app.Logger))
-{
-    // Everywhere else `setup` updates the database, as a step of its own.
     await app.DisposeAsync();
     return ExitCodes.CannotStart;
 }
@@ -114,18 +109,10 @@ static async Task<int> RunCommandAsync(WebApplication app, Command command)
                 throw new InvalidOperationException($"No task for the command {command.GetType().Name}.");
         }
     }
-    catch (Exception exception) when (FindDatabaseFailure(exception) is { } failure)
+    catch (Exception exception) when (StartupCheck.FindDatabaseFailure(exception) is { } failure)
     {
         // Whoever typed the command needs the reason, not the place in the source code.
         await Console.Error.WriteLineAsync($"The database does not answer, or it refuses: {failure.Message}");
         return ExitCodes.NotDone;
     }
 }
-
-// EF Core wraps the failure when it has given up trying again.
-static DbException? FindDatabaseFailure(Exception? exception) => exception switch
-{
-    null => null,
-    DbException failure => failure,
-    _ => FindDatabaseFailure(exception.InnerException),
-};
