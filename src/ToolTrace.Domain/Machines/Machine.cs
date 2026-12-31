@@ -27,7 +27,7 @@ public class Machine
     public ICollection<ProductionOrder> ProductionOrders { get; } = [];
 
     /// <summary>
-    /// A machine that is running an order cannot go into Maintenance: finish, reject or cancel the order first.
+    /// A machine that is running an order cannot go into Maintenance: finish or cancel the order first.
     /// Throws <see cref="DomainRuleViolationException"/> (<see cref="MachineRules.OrderInProgress"/>, 409). A machine
     /// already in Maintenance keeps its status.
     /// </summary>

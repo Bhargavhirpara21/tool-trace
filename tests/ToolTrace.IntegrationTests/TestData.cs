@@ -34,4 +34,24 @@ public static class TestData
         supervisor.PostAsJsonAsync("/api/v1/orders",
             new { orderNumber = Number("PO"), partNumber = "P-1", quantity, dueDate = "2027-03-01", machineId })
             .ReadAsync<OrderResponse>();
+
+    /// <summary>A new order that has been made on a new machine and waits for its quality check.</summary>
+    public static async Task<(MachineResponse Machine, OrderResponse Order)> CreateOrderInQualityCheckAsync(this HttpClient supervisor)
+    {
+        MachineResponse machine = await supervisor.CreateMachineAsync();
+        OrderResponse order = await supervisor.CreateOrderAsync(machine.Id);
+        foreach (string trigger in new[] { "release", "start", "finish" })
+        {
+            order = await supervisor.TransitionAsync(order.Id, trigger);
+        }
+
+        return (machine, order);
+    }
+
+    public static Task<OrderResponse> TransitionAsync(this HttpClient client, int orderId, string trigger) =>
+        client.PostAsync(new Uri($"/api/v1/orders/{orderId}/{trigger}", UriKind.Relative), content: null)
+            .ReadAsync<OrderResponse>();
+
+    public static Task<HttpResponseMessage> RejectAsync(this HttpClient supervisor, int orderId) =>
+        supervisor.PostAsJsonAsync($"/api/v1/orders/{orderId}/reject", new { note = "Burr on edge B" });
 }

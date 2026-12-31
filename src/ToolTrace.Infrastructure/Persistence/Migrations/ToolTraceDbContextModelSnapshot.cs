@@ -522,7 +522,7 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<decimal>("DiameterMm")
+                    b.Property<decimal?>("DiameterMm")
                         .HasPrecision(6, 3)
                         .HasColumnType("decimal(6,3)");
 

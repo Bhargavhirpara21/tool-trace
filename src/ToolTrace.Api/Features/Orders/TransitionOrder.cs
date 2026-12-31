@@ -38,11 +38,11 @@ public sealed record TransitionOrderCommand(
     int Id, OrderTrigger Trigger, IReadOnlyCollection<string> ActorRoles, string? Reason = null);
 
 /// <summary>
-/// FR-5.2. The handler only gathers facts and saves: load the order, read the machine's status for the start guard,
-/// call <see cref="ProductionOrder.Transition"/> (which owns every rule), save once. A refused transition throws
-/// <see cref="DomainRuleViolationException"/>, which the API answers with 409 naming the rule. Two racing transitions
-/// on one order both pass the in-memory check, but the order's rowversion lets only the first UPDATE match; the
-/// second gets 409 <c>Concurrency.Conflict</c>. Returns null when the order does not exist.
+/// FR-5.2. The handler only gathers facts and saves: load the order, read the machine's status for the guard of start
+/// and reject, call <see cref="ProductionOrder.Transition"/> (which owns every rule), save once. A refused transition
+/// throws <see cref="DomainRuleViolationException"/>, which the API answers with 409 naming the rule. Two racing
+/// transitions on one order both pass the in-memory check, but the order's rowversion lets only the first UPDATE match;
+/// the second gets 409 <c>Concurrency.Conflict</c>. Returns null when the order does not exist.
 /// </summary>
 public sealed partial class TransitionOrderHandler(
     ToolTraceDbContext db, IClock clock, ILogger<TransitionOrderHandler> logger)
@@ -56,7 +56,8 @@ public sealed partial class TransitionOrderHandler(
             return null;
         }
 
-        Machine? machine = request.Trigger == OrderTrigger.Start && order.MachineId is { } machineId
+        bool runsOnMachine = request.Trigger is OrderTrigger.Start or OrderTrigger.Reject;
+        Machine? machine = runsOnMachine && order.MachineId is { } machineId
             ? await db.Machines.SingleOrDefaultAsync(m => m.Id == machineId, cancellationToken)
             : null;
 

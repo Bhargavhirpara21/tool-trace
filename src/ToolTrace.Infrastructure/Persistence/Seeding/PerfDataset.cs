@@ -19,7 +19,10 @@ public static class PerfDataset
     public const string PerfCancellationReason = "Performance dataset: synthetic cancellation.";
     public const string PerfRejectionNote = "Performance dataset: synthetic QualityCheck rejection.";
 
-    private static readonly ToolType[] ToolTypes = Enum.GetValues<ToolType>();
+    /// <summary>Written out, so a type that is added later does not change the tools that were measured before.</summary>
+    private static readonly ToolType[] ToolTypes =
+        [ToolType.EndMill, ToolType.Drill, ToolType.Insert, ToolType.Reamer, ToolType.Tap];
+
     private static readonly OrderStatus[] OrderStatuses = Enum.GetValues<OrderStatus>();
     private static readonly OrderPriority[] Priorities = Enum.GetValues<OrderPriority>();
     private static readonly string?[] Coatings = ["TiAlN", "AlTiN", "TiN", "TiCN", "AlCrN", null];

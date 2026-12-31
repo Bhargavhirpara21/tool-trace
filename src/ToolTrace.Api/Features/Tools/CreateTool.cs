@@ -14,7 +14,7 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="ToolNumber">Unique business key: capital letters and digits, with a single - _ . , / or space between them, e.g. <c>EM-0007</c>.</param>
 /// <param name="Name">Descriptive name.</param>
 /// <param name="Type">Kind of tool.</param>
-/// <param name="DiameterMm">Cutting diameter in mm, up to three decimals.</param>
+/// <param name="DiameterMm">Cutting diameter in mm, up to three decimals; only a tool of the type Other can be without one.</param>
 /// <param name="Coating">Surface coating; omit for uncoated tools.</param>
 /// <param name="MaxWearLimit">Wear limit in mm, up to three decimals.</param>
 /// <param name="StorageBin">Home storage location.</param>
@@ -24,7 +24,7 @@ public sealed record CreateToolRequest(
     string ToolNumber,
     string Name,
     ToolType? Type,
-    decimal DiameterMm,
+    decimal? DiameterMm,
     string? Coating,
     decimal MaxWearLimit,
     string StorageBin,

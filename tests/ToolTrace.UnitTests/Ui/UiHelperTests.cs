@@ -64,6 +64,12 @@ public sealed class UiHelperTests
         Assert.Equal("2026-03-01", QueryValues.Format(new DateOnly(2026, 3, 1)));
     }
 
+    [Fact]
+    public void A_diameter_is_written_as_short_as_possible_and_a_missing_one_not_at_all()
+    {
+        Assert.Equal(["8", "6.8", "9.525", ""], new decimal?[] { 8.000m, 6.800m, 9.525m, null }.Select(Labels.Diameter));
+    }
+
     [Theory]
     [InlineData(new int[0], "")]
     [InlineData(new[] { 7 }, "7")]

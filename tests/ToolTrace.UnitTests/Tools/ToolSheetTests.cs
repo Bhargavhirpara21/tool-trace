@@ -94,16 +94,70 @@ public sealed class ToolSheetTests
         Assert.Equal(expected, ToolTypeNames.Read(text));
 
     [Theory]
+    [InlineData("Klemmhalter für Wendeplatten")]
+    [InlineData("WSP-Halter")]
+    [InlineData("Bohrfutter 1-13 mm")]
+    [InlineData("Fräser-Aufnahme")]
+    [InlineData("Spannzangenfutter ER32 HSK-A63")]
+    [InlineData("Aufsteckfräserdorne")]
+    [InlineData("Reduzierhülse MK3/MK2")]
+    [InlineData("Spannschraube M4")]
+    [InlineData("Werkzeughalter")]
+    [InlineData("Tool holders")]
+    [InlineData("End mill holder, BT40")]
+    [InlineData("Drill chuck")]
+    [InlineData("Shell mill arbor")]
+    [InlineData("Drill extension")]
+    public void What_holds_a_tool_or_belongs_to_it_is_of_the_type_other(string text) =>
+        Assert.Equal(ToolType.Other, ToolTypeNames.Read(text));
+
+    [Theory]
+    [InlineData("Kegelsenker 90° 16,5 mm")]
+    [InlineData("Kegel- und Flachsenker")]
+    [InlineData("Countersinks")]
+    [InlineData("Countersink cutter")]
+    [InlineData("Counterbore M8")]
+    [InlineData("Drehmeißel")]
+    [InlineData("HSS-Drehstahl 12x12")]
+    [InlineData("Innendrehwerkzeuge")]
+    [InlineData("Bohrstange mit Wendeplatte")]
+    [InlineData("Turning tool")]
+    [InlineData("Boring bars")]
+    [InlineData("Cut-off blade")]
+    public void Countersinks_and_turning_tools_are_of_the_type_other(string text) =>
+        Assert.Equal(ToolType.Other, ToolTypeNames.Read(text));
+
+    [Theory]
+    [InlineData("Sonstiges")]
+    [InlineData("Andere Werkzeuge")]
+    [InlineData("DIVERSE")]
+    [InlineData("Other tools")]
+    [InlineData("Misc.")]
+    [InlineData("Zubehör")]
+    public void A_list_can_say_other_in_its_own_words(string text) => Assert.Equal(ToolType.Other, ToolTypeNames.Read(text));
+
+    /// <summary>A tool can be described by its shank, by what it is made for, or together with others of its kind.</summary>
+    [Theory]
+    [InlineData("Wendeplattenbohrer 20 mm, Weldon-Aufnahme", ToolType.Drill)]
+    [InlineData("Fräser für Aufsteckdorn", ToolType.EndMill)]
+    [InlineData("Turning insert CNMG 120408", ToolType.Insert)]
+    [InlineData("Boring bar insert", ToolType.Insert)]
+    [InlineData("Bohrer für Stahl", ToolType.Drill)]
+    [InlineData("Sonstige Bohrer", ToolType.Drill)]
+    public void A_cutting_tool_is_not_of_the_type_other_because_of_a_word_beside_it(string text, ToolType expected) =>
+        Assert.Equal(expected, ToolTypeNames.Read(text));
+
+    [Theory]
     [InlineData("")]
     [InlineData("3710K")]
-    [InlineData("Klemmhalter für Wendeplatten")]
-    [InlineData("Bohrfutter")]
-    [InlineData("Drill chuck")]
-    [InlineData("End mill holder")]
-    [InlineData("Fräser-Aufnahme")]
     [InlineData("Bohrer/Fräser")]
-    [InlineData("Kegelsenker")]
-    [InlineData("Drehmeißel")]
+    [InlineData("Bohrer und Senker")]
+    [InlineData("Bohrer Weldon-Aufnahme")]
+    [InlineData("Halter Wendeplatten")]
+    [InlineData("End mill screw-in M12")]
+    [InlineData("Rändelwerkzeug")]
+    [InlineData("Kühlmittel 40 bar")]
+    [InlineData("Another one")]
     public void A_text_that_names_no_type_or_more_than_one_has_none(string text) => Assert.Null(ToolTypeNames.Read(text));
 
     [Fact]

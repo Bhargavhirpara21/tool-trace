@@ -70,8 +70,8 @@ public static partial class ToolSheet
         "Typ", "Werkzeugtyp", "Werkzeugart", "Tool type", "Art", "Kategorie", "Category", "Werkzeuggruppe", "Gruppe", "Group")
     {
         IsRequired = true,
-        Explanation = "End mill, Drill, Insert, Reamer or Tap. German words such as Schaftfräser or Wendeplatte are " +
-            "understood. When the cell is empty, the name is looked at.",
+        Explanation = "End mill, Drill, Insert, Reamer, Tap or Other. German words such as Schaftfräser or Wendeplatte are " +
+            "understood. Holders, countersinks and turning tools are Other. When the cell is empty, the name is looked at.",
         Example = ToolTypeNames.Write(ToolType.EndMill),
     };
 
@@ -82,7 +82,7 @@ public static partial class ToolSheet
     {
         IsRequired = true,
         Explanation = "The cutting diameter. For a tap the size of the thread (8 for M8), for an insert the inscribed " +
-            "circle (12.7 for CNMG 1204).",
+            "circle (12.7 for CNMG 1204). Only a tool of the type Other can be without one.",
         Example = 10m,
     };
 

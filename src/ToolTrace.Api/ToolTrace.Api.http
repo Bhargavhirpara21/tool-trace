@@ -83,6 +83,14 @@ Content-Type: application/json
   "coating": "AlTiN", "maxWearLimit": 0.25, "storageBin": "A-10", "manufacturer": "Muster Werkzeuge",
   "articleNumber": "1010 6.0" }
 
+### A holder has no diameter. Only a tool of the type Other can be without one: 400 for every other type
+POST {{api}}/api/v1/tools
+Authorization: Bearer {{supervisor.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "toolNumber": "OT-0100", "name": "Shrink-fit chuck 10 mm HSK-A63", "type": "Other", "maxWearLimit": 0.01,
+  "storageBin": "F-10" }
+
 ### Edit its description. If-Match carries the version you read: 428 without it, 412 once the tool has changed
 PUT {{api}}/api/v1/tools/{{createTool.response.body.$.id}}
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
@@ -217,7 +225,8 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/finish
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Reject back to InProgress (Supervisor): the note is required (400 without)
+### Reject back to InProgress (Supervisor): the note is required (400 without); 409 Order.MachineNotReady while the
+### machine is in Maintenance
 POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/reject
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json

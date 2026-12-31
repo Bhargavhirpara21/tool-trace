@@ -237,11 +237,15 @@ public class ProductionOrder
                 (OrderRules.MachineRequired, "an assigned machine"),
             OrderTrigger.Release when Quantity <= 0 =>
                 (OrderRules.QuantityRequired, $"a quantity greater than 0 (it is {Quantity})"),
-            OrderTrigger.Start when context.MachineStatus is not (MachineStatus.Running or MachineStatus.Idle) =>
-                (OrderRules.MachineNotReady,
-                    $"the machine to be Running or Idle (it is {context.MachineStatus?.ToString() ?? "unknown"})"),
             OrderTrigger.Reject when string.IsNullOrWhiteSpace(context.Reason) =>
                 (OrderRules.RejectionNoteRequired, "a rejection note"),
+
+            // Both put the order in progress on its machine. The machine keeps the other half of this rule: it cannot go
+            // into Maintenance while an order is in progress on it (Machine.EnsureCanChangeStatusTo).
+            OrderTrigger.Start or OrderTrigger.Reject
+                when context.MachineStatus is not (MachineStatus.Running or MachineStatus.Idle) =>
+                (OrderRules.MachineNotReady,
+                    $"the machine to be Running or Idle (it is {context.MachineStatus?.ToString() ?? "unknown"})"),
             OrderTrigger.Cancel when string.IsNullOrWhiteSpace(context.Reason) =>
                 (OrderRules.CancellationReasonRequired, "a cancellation reason"),
             _ => null,

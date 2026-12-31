@@ -48,17 +48,35 @@ public sealed class ShopFloorTests(SqlServerApp app)
         using HttpClient supervisor = await app.AsSupervisorAsync();
         MachineResponse machine = await supervisor.CreateMachineAsync();
         OrderResponse order = await supervisor.CreateOrderAsync(machine.Id);
-        await TransitionAsync(supervisor, order.Id, "release");
-        await TransitionAsync(supervisor, order.Id, "start");
+        await supervisor.TransitionAsync(order.Id, "release");
+        await supervisor.TransitionAsync(order.Id, "start");
 
         using HttpResponseMessage refused = await PutStatusAsync(supervisor, machine.Id, "Maintenance");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal(MachineRules.OrderInProgress, await RuleOfAsync(refused));
 
-        await TransitionAsync(supervisor, order.Id, "finish");
+        await supervisor.TransitionAsync(order.Id, "finish");
         using HttpResponseMessage allowed = await PutStatusAsync(supervisor, machine.Id, "Maintenance");
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
+    /// <summary>The other half of the rule: the order comes back, and the machine cannot run it.</summary>
+    [SqlServerFact]
+    public async Task An_order_is_not_sent_back_to_a_machine_in_maintenance()
+    {
+        using HttpClient supervisor = await app.AsSupervisorAsync();
+        (MachineResponse machine, OrderResponse order) = await supervisor.CreateOrderInQualityCheckAsync();
+        await PutStatusAsync(supervisor, machine.Id, "Maintenance").ReadAsync<MachineResponse>();
+
+        using HttpResponseMessage refused = await supervisor.RejectAsync(order.Id);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal(OrderRules.MachineNotReady, await RuleOfAsync(refused));
+
+        await PutStatusAsync(supervisor, machine.Id, "Idle").ReadAsync<MachineResponse>();
+        OrderResponse rejected = await supervisor.RejectAsync(order.Id).ReadAsync<OrderResponse>();
+        Assert.Equal(OrderStatus.InProgress, rejected.Status);
     }
 
     [SqlServerFact]
@@ -113,10 +131,6 @@ public sealed class ShopFloorTests(SqlServerApp app)
 
         Assert.Equal(ToolRules.HasHistory, await RuleOfAsync(refused));
     }
-
-    private static async Task TransitionAsync(HttpClient client, int orderId, string trigger) =>
-        await client.PostAsync(new Uri($"/api/v1/orders/{orderId}/{trigger}", UriKind.Relative), content: null)
-            .ReadAsync<OrderResponse>();
 
     private static async Task<HttpResponseMessage> PutStatusAsync(HttpClient client, int machineId, string status)
     {

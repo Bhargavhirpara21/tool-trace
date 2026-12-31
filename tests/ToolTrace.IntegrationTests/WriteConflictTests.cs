@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Features.Machines;
 using ToolTrace.Api.Features.Orders;
 using ToolTrace.Api.Features.Tools;
+using ToolTrace.Domain.Machines;
 
 namespace ToolTrace.IntegrationTests;
 
@@ -64,6 +66,26 @@ public sealed class WriteConflictTests(SqlServerApp app)
         using HttpResponseMessage staleOrder = await supervisor.SendIfMatchAsync(
             HttpMethod.Patch, $"/api/v1/orders/{order.Id}", new { quantity = 8 }, order.Version);
         Assert.Equal(HttpStatusCode.PreconditionFailed, staleOrder.StatusCode);
+    }
+
+    /// <summary>
+    /// Whoever puts a machine into maintenance has just looked for orders in progress on it. One that comes back in this
+    /// moment changes the machine too, so the maintenance is not saved.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_maintenance_that_has_begun_is_not_saved_when_an_order_is_sent_back_in_between()
+    {
+        using HttpClient supervisor = await app.AsSupervisorAsync();
+        (MachineResponse machine, OrderResponse order) = await supervisor.CreateOrderInQualityCheckAsync();
+
+        await app.QueryAsync(async db =>
+        {
+            Machine begun = await db.Machines.SingleAsync(m => m.Id == machine.Id);
+            await supervisor.RejectAsync(order.Id).ReadAsync<OrderResponse>();
+
+            begun.Status = MachineStatus.Maintenance;
+            return await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync());
+        });
     }
 
     [SqlServerFact]

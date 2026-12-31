@@ -122,17 +122,60 @@ public sealed class ToolSheetReaderTests
         Assert.Equal(["The type is missing.", "The wear limit is missing.", "The storage bin is missing."], tools[0].Problems);
         Assert.Equal(filled.Gaps, tools[0].Gaps);
         Assert.Equal(
-            ["The tool number is missing.", "The name is missing.", "The type is missing.", "The diameter is missing.", "The storage bin is missing."],
+            ["The tool number is missing.", "The name is missing.", "The type is missing.", "The storage bin is missing."],
             tools[1].Problems);
     }
 
     [Fact]
     public void An_unknown_type_is_a_problem_even_when_there_is_a_default()
     {
-        ListedTool listed = ReadOne("T-1", "Klemmhalter für Wendeplatten", "Klemmhalter", 6.8, 0.3, "A-01");
+        ListedTool listed = ReadOne("T-1", "Rändelrad für Bohrer", "Rändelwerkzeug", 6.8, 0.3, "A-01");
 
-        Assert.Equal("The type 'Klemmhalter' is not known. The types are End mill, Drill, Insert, Reamer, Tap.", Assert.Single(listed.Problems));
+        Assert.Equal("The type 'Rändelwerkzeug' is not known. The types are End mill, Drill, Insert, Reamer, Tap, Other.",
+            Assert.Single(listed.Problems));
         Assert.Equal(ToolGaps.None, listed.Gaps);
+    }
+
+    /// <summary>The right type may be Other, and then the diameter is no problem at all.</summary>
+    [Fact]
+    public void A_missing_diameter_is_no_problem_as_long_as_the_type_is_not_known()
+    {
+        ListedTool listed = ReadOne("T-1", "Rändelrad", "Rändelwerkzeug", null, 0.3, "A-01");
+
+        Assert.StartsWith("The type 'Rändelwerkzeug' is not known.", Assert.Single(listed.Problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Holders_countersinks_and_turning_tools_are_read_with_or_without_a_diameter()
+    {
+        ToolList list = Read(Workbooks.Of(Headings,
+            ["H-1", "Spannzangenfutter ER32", "Werkzeughalter", null, 0.02, "F-01"],
+            ["S-1", "Kegelsenker 90°", null, 16.5, 0.2, "F-02"],
+            ["D-1", "Drehmeißel PCLNR 2525M12", "Sonstiges", "-", 0.2, "F-03"]));
+
+        Assert.All(list.Tools, listed => Assert.Empty(listed.Problems));
+        Assert.Equal([(ToolType.Other, null), (ToolType.Other, 16.5m), (ToolType.Other, null)],
+            list.Tools.Select(listed => (listed.Tool.Type, listed.Tool.DiameterMm)));
+        Assert.Equal([false, true, false], list.Tools.Select(listed => listed.IsTypeFromName));
+    }
+
+    /// <summary>What nobody could read is not the same as nothing: 25x25 is the size of a shank.</summary>
+    [Fact]
+    public void A_diameter_that_cannot_be_read_is_a_problem_of_every_type()
+    {
+        ListedTool listed = ReadOne("D-1", "Drehmeißel", "Other", "25x25", 0.2, "F-03");
+
+        Assert.Equal("The diameter '25x25' is not a number in millimetres.", Assert.Single(listed.Problems));
+    }
+
+    [Fact]
+    public void A_tool_that_gets_the_type_other_by_default_needs_no_diameter()
+    {
+        byte[] file = Workbooks.Of(Headings, ["T-1", "Messuhr", null, null, 0.2, "F-04"]);
+
+        Assert.Equal(["The type is missing."], Read(file, new ToolDefaults()).Tools[0].Problems);
+        Assert.Equal(["The diameter is missing."], Read(file, new ToolDefaults(ToolType.Drill)).Tools[0].Problems);
+        Assert.Empty(Read(file, new ToolDefaults(ToolType.Other)).Tools[0].Problems);
     }
 
     [Fact]

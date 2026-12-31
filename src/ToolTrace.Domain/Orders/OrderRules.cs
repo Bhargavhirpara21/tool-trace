@@ -15,7 +15,7 @@ public static class OrderRules
     /// <summary>Release guard: the quantity is not greater than zero.</summary>
     public const string QuantityRequired = "Order.QuantityRequired";
 
-    /// <summary>Start guard: the machine is not Running or Idle.</summary>
+    /// <summary>Start and reject guard: the order would be in progress on a machine that is not Running or Idle.</summary>
     public const string MachineNotReady = "Order.MachineNotReady";
 
     /// <summary>Reject guard: no rejection note was given.</summary>

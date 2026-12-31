@@ -34,7 +34,8 @@ public static class Labels
 
     public static string Millimetres(decimal value) => value.ToString("0.000", CultureInfo.InvariantCulture);
 
-    public static string Diameter(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    /// <summary>Empty for a tool without a diameter.</summary>
+    public static string Diameter(decimal? value) => value?.ToString("0.###", CultureInfo.InvariantCulture) ?? "";
 
     /// <summary>Ascending numbers in short: 2–14, 17, 20 and 35 more.</summary>
     /// <param name="numbers">The numbers, the smallest first.</param>

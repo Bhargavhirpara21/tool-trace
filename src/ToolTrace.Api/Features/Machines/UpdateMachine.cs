@@ -56,8 +56,9 @@ public sealed class UpdateMachineHandler(ToolTraceDbContext db) : IHandler<Updat
 
         request.Precondition.Require("machine", db.VersionOf(machine));
 
-        // Read after the machine: an order started in between also writes the machine row (TransitionOrderHandler),
-        // so this save then fails on the rowversion instead of putting a running order into maintenance.
+        // Read after the machine: an order that is started or rejected in between also writes the machine row
+        // (TransitionOrderHandler), so this save then fails on the rowversion instead of putting a machine with a
+        // running order into maintenance.
         bool orderInProgress = await db.ProductionOrders
             .AnyAsync(o => o.MachineId == machine.Id && o.Status == OrderStatus.InProgress, cancellationToken);
         machine.EnsureCanChangeStatusTo(request.Details.Status!.Value, orderInProgress);

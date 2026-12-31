@@ -26,9 +26,9 @@ public sealed class ImportToolsHandlerTests
         byte[] file = Workbooks.Of(Headings,
             ["T-0001", "Another name", "Drill", 5, 0.2, "Z-99"],
             ["T-0002", "Bohrer 6,8", null, 6.8, 0.2, "A-02"],
-            ["T-0003", "Halter", "Klemmhalter", 6.8, 0.2, "A-02"],
+            ["T-0003", "Rändelrad", "Rändelwerkzeug", 6.8, 0.2, "A-02"],
             ["t-0002", "Bohrer 6,8", null, 6.8, 0.2, "A-02"],
-            ["T-0004", "Halter", "Klemmhalter", "?", 0.2, null]);
+            ["T-0004", "Rändelrad", "Rändelwerkzeug", "?", 0.2, null]);
 
         ImportToolsResponse preview = await ImportAsync(file);
 
@@ -43,7 +43,7 @@ public sealed class ImportToolsHandlerTests
         // One line for each mistake, with all of its rows.
         Assert.Equal(
         [
-            ("The type 'Klemmhalter' is not known. The types are End mill, Drill, Insert, Reamer, Tap.", "4,6"),
+            ("The type 'Rändelwerkzeug' is not known. The types are End mill, Drill, Insert, Reamer, Tap, Other.", "4,6"),
             ("The tool number is further up in the list already. Every tool needs a number of its own.", "5"),
             ("The diameter '?' is not a number in millimetres.", "6"),
             ("The storage bin is missing.", "6"),
@@ -187,6 +187,7 @@ public sealed class ImportToolsHandlerTests
         CreateToolRequest[] tools =
         [
             new("00042", "=1+1", ToolType.EndMill, 6.35m, "TiAlN", 0.25m, "A-01", "Muster Werkzeuge", "0815"),
+            new("00043", "Teil 8", ToolType.Other, null, null, 0.02m, "F-01"),
             .. Enum.GetValues<ToolType>().Select(type => new CreateToolRequest($"{type}".ToUpperInvariant(), "Teil 7", type, 12.7m, null, 0.3m, "1-5")),
         ];
         await using (ToolTraceDbContext db = _db.CreateContext())

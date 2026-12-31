@@ -75,16 +75,35 @@ public class OrderGuardTests
         Assert.Contains($"machine to be Running or Idle (it is {shown})", violation.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Reject_with_a_note_returns_the_order_to_InProgress_and_keeps_the_note()
+    [Theory]
+    [InlineData(MachineStatus.Running)]
+    [InlineData(MachineStatus.Idle)]
+    public void Reject_with_a_note_returns_the_order_to_InProgress_and_keeps_the_note(MachineStatus machineStatus)
     {
         ProductionOrder order = OrderFactory.InState(OrderStatus.QualityCheck);
 
         order.Transition(OrderTrigger.Reject, OrderFactory.Supervisor,
-            new TransitionContext { Reason = "  Burr on edge B  " }, new FixedClock());
+            new TransitionContext { MachineStatus = machineStatus, Reason = "  Burr on edge B  " }, new FixedClock());
 
         Assert.Equal(OrderStatus.InProgress, order.Status);
         Assert.Equal("Burr on edge B", order.RejectionNote);
+    }
+
+    /// <summary>The order would be in progress on a machine that cannot run it.</summary>
+    [Theory]
+    [InlineData(MachineStatus.Maintenance, "Maintenance")]
+    [InlineData(null, "unknown")]
+    public void Reject_on_a_machine_that_is_not_ready_is_refused_naming_the_machine_guard(
+        MachineStatus? machineStatus, string shown)
+    {
+        ProductionOrder order = OrderFactory.InState(OrderStatus.QualityCheck);
+
+        DomainRuleViolationException violation = Refused(order, OrderTrigger.Reject,
+            new TransitionContext { MachineStatus = machineStatus, Reason = "Burr on edge B" });
+
+        Assert.Equal(OrderRules.MachineNotReady, violation.Rule);
+        Assert.Contains($"machine to be Running or Idle (it is {shown})", violation.Message, StringComparison.Ordinal);
+        Assert.Null(order.RejectionNote);
     }
 
     [Theory]
@@ -95,7 +114,8 @@ public class OrderGuardTests
     {
         ProductionOrder order = OrderFactory.InState(OrderStatus.QualityCheck);
 
-        DomainRuleViolationException violation = Refused(order, OrderTrigger.Reject, new TransitionContext { Reason = note });
+        DomainRuleViolationException violation = Refused(order, OrderTrigger.Reject,
+            new TransitionContext { MachineStatus = MachineStatus.Running, Reason = note });
 
         Assert.Equal(OrderRules.RejectionNoteRequired, violation.Rule);
         Assert.Contains("rejection note", violation.Message, StringComparison.Ordinal);

@@ -12,7 +12,7 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="ToolNumber">Unique business key, e.g. <c>EM-0007</c>.</param>
 /// <param name="Name">Descriptive name.</param>
 /// <param name="Type">Kind of tool.</param>
-/// <param name="DiameterMm">Cutting diameter in millimetres.</param>
+/// <param name="DiameterMm">Cutting diameter in millimetres, or null for a tool that has none.</param>
 /// <param name="Coating">Surface coating, or null when uncoated.</param>
 /// <param name="MaxWearLimit">Wear (mm) at which the tool must come out of service.</param>
 /// <param name="CurrentWear">Latest measured wear (mm); changed only by inspections.</param>
@@ -27,7 +27,7 @@ public sealed record ToolResponse(
     string ToolNumber,
     string Name,
     ToolType Type,
-    decimal DiameterMm,
+    decimal? DiameterMm,
     string? Coating,
     decimal MaxWearLimit,
     decimal CurrentWear,

@@ -17,7 +17,7 @@ namespace ToolTrace.Api.Features.Tools;
 /// </summary>
 /// <param name="Name">Descriptive name.</param>
 /// <param name="Type">Kind of tool.</param>
-/// <param name="DiameterMm">Cutting diameter in mm, up to three decimals.</param>
+/// <param name="DiameterMm">Cutting diameter in mm, up to three decimals; only a tool of the type Other can be without one.</param>
 /// <param name="Coating">Surface coating; null for uncoated tools.</param>
 /// <param name="MaxWearLimit">Wear limit in mm, up to three decimals.</param>
 /// <param name="StorageBin">Home storage location.</param>
@@ -26,7 +26,7 @@ namespace ToolTrace.Api.Features.Tools;
 public sealed record UpdateToolRequest(
     string Name,
     ToolType? Type,
-    decimal DiameterMm,
+    decimal? DiameterMm,
     string? Coating,
     decimal MaxWearLimit,
     string StorageBin,

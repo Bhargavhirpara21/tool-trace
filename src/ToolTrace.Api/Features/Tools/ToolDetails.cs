@@ -10,7 +10,7 @@ public interface IToolDetails
 
     ToolType? Type { get; }
 
-    decimal DiameterMm { get; }
+    decimal? DiameterMm { get; }
 
     string? Coating { get; }
 
@@ -38,6 +38,9 @@ public static class ToolDetailsRules
         validator.RuleFor(tool => tool.Name).NotEmpty().MaximumLength(200);
         validator.RuleFor(tool => tool.Type).NotNull().IsInEnum();
         validator.RuleFor(tool => tool.DiameterMm).MustBeMillimetres().WithName("Diameter (mm)");
+        validator.RuleFor(tool => tool.DiameterMm)
+            .NotNull().WithMessage("Only a tool of the type Other can be without a diameter.")
+            .When(tool => tool.Type is { } type && Tool.NeedsDiameter(type));
         validator.RuleFor(tool => tool.Coating).MaximumLength(50);
         validator.RuleFor(tool => tool.MaxWearLimit).MustBeMillimetres().WithName("Wear limit (mm)");
         validator.RuleFor(tool => tool.StorageBin).NotEmpty().MaximumLength(32);
@@ -61,5 +64,8 @@ public static class ToolDetailsRules
     private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static IRuleBuilderOptions<T, decimal> MustBeMillimetres<T>(this IRuleBuilder<T, decimal> rule) =>
+        rule.GreaterThan(0).LessThanOrEqualTo(MaxMillimetres).PrecisionScale(6, 3, ignoreTrailingZeros: true);
+
+    private static IRuleBuilderOptions<T, decimal?> MustBeMillimetres<T>(this IRuleBuilder<T, decimal?> rule) =>
         rule.GreaterThan(0).LessThanOrEqualTo(MaxMillimetres).PrecisionScale(6, 3, ignoreTrailingZeros: true);
 }

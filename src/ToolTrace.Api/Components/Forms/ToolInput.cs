@@ -42,9 +42,9 @@ public sealed class ToolInput
     };
 
     public CreateToolRequest ToCreateRequest() => new(
-        BusinessNumber.Normalize(ToolNumber), Name, Type, DiameterMm ?? 0, Coating, MaxWearLimit ?? 0, StorageBin,
+        BusinessNumber.Normalize(ToolNumber), Name, Type, DiameterMm, Coating, MaxWearLimit ?? 0, StorageBin,
         Manufacturer, ArticleNumber);
 
     public UpdateToolRequest ToUpdateRequest() => new(
-        Name, Type, DiameterMm ?? 0, Coating, MaxWearLimit ?? 0, StorageBin, Manufacturer, ArticleNumber);
+        Name, Type, DiameterMm, Coating, MaxWearLimit ?? 0, StorageBin, Manufacturer, ArticleNumber);
 }

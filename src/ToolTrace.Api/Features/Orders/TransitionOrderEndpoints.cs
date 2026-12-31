@@ -43,7 +43,8 @@ public static class TransitionOrderEndpoints
         Map(group.MapPost("/{id:int}/reject", (int id, RejectOrderRequest request, ClaimsPrincipal user,
                 IHandler<TransitionOrderCommand, OrderResponse?> handler, CancellationToken ct) =>
                 FireAsync(handler, new(id, OrderTrigger.Reject, user.GetRoles(), request.Note), ct)),
-            "RejectOrder", "QualityCheck → InProgress (Supervisor or Admin). A rejection note is required (400 without).",
+            "RejectOrder", "QualityCheck → InProgress (Supervisor or Admin). A rejection note is required (400 without). " +
+                "Guard: the machine is Running or Idle.",
             AuthPolicies.Supervisor);
 
         Map(group.MapPost("/{id:int}/cancel", (int id, CancelOrderRequest request, ClaimsPrincipal user,
