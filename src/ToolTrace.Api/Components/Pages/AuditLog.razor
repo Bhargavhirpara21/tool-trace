@@ -3,6 +3,7 @@
 @using ToolTrace.Api.Features.Audit
 @using ToolTrace.Api.Features.Auth
 @using ToolTrace.Domain.Users
+@using ToolTrace.Infrastructure.Auditing
 @inject UiDispatcher Dispatcher
 @inject NavigationManager Navigation
 
@@ -23,7 +24,7 @@
     </label>
     <label>
         Record id
-        <input name="entityId" maxlength="64" inputmode="numeric" class="short" @bind="_entityId" />
+        <input name="entityId" maxlength="64" class="short" @bind="_entityId" />
     </label>
     <label>
         User
@@ -85,11 +86,11 @@ else if (Data.Page is { } page)
                         <td class="nowrap">
                             @if (DetailPage(entry) is { } link)
                             {
-                                <a href="@link">@Labels.Record(entry.EntityType) @entry.EntityId</a>
+                                <a href="@link">@Labels.Record(entry.EntityType) @NameOf(entry)</a>
                             }
                             else
                             {
-                                <span>@Labels.Record(entry.EntityType) @entry.EntityId</span>
+                                <span>@Labels.Record(entry.EntityType) @NameOf(entry)</span>
                             }
                         </td>
                         <td><StatusBadge Value="entry.Action" /></td>
@@ -111,7 +112,7 @@ else if (Data.Page is { } page)
 @code {
     // The audited entities; the log stores their class names.
     private static readonly string[] EntityTypes =
-        ["Tool", "Machine", "ProductionOrder", "ToolAssignment", "InspectionRecord", "Document"];
+        ["Tool", "Machine", "ProductionOrder", "ToolAssignment", "InspectionRecord", "Document", AccountAudit.EntityType];
 
     private static readonly string DefaultSort =
         (AuditSorts.Map.DefaultDescending ? "-" : "") + AuditSorts.Map.DefaultSort;
@@ -217,10 +218,17 @@ else if (Data.Page is { } page)
     private static string Who(AuditEntryResponse entry) =>
         entry.UserId == WellKnownUserIds.System ? "System" : entry.UserEmail ?? "a removed account";
 
+    // Every record is named by its number, an account by its e-mail: the id of an account says nothing to a reader.
+    private string NameOf(AuditEntryResponse entry) =>
+        entry.EntityType == AccountAudit.EntityType && Data?.Users.GetValueOrDefault(entry.EntityId) is { } email
+            ? email
+            : entry.EntityId;
+
     private static string? DetailPage(AuditEntryResponse entry) => entry.EntityType switch
     {
         "Tool" => $"tools/{entry.EntityId}",
         "Machine" => $"machines/{entry.EntityId}",
+        AccountAudit.EntityType => $"users/{entry.EntityId}",
         _ => null,
     };
 }

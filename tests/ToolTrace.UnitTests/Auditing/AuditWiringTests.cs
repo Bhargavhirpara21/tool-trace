@@ -42,6 +42,29 @@ public sealed class AuditWiringTests
         RegexOptions.None,
         TimeSpan.FromSeconds(1));
 
+    /// <summary>
+    /// The one exception: the interceptor leaves the Identity tables out because of their secrets, so a slice that
+    /// changes an account adds the row <see cref="AccountAudit"/> makes for it.
+    /// </summary>
+    private const string AccountRow = "db.AuditEntries.Add(AccountAudit.";
+
+    private static readonly Regex ChangesAccounts = new(
+        @"\b(users|userManager)\.(Create|Update|Delete|AddTo|RemoveFrom|AddPassword|RemovePassword|ChangePassword|ResetPassword|SetEmail)\w*Async",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(1));
+
+    [Fact]
+    public void Every_feature_slice_that_changes_an_account_records_it()
+    {
+        string features = Path.Combine(FindRepositoryRoot(), "src", "ToolTrace.Api", "Features");
+        List<string> changing = [.. Directory
+            .EnumerateFiles(features, "*.cs", SearchOption.AllDirectories)
+            .Where(path => ChangesAccounts.IsMatch(File.ReadAllText(path)))];
+
+        Assert.NotEmpty(changing);
+        Assert.All(changing, path => Assert.Contains(AccountRow, File.ReadAllText(path), StringComparison.Ordinal));
+    }
+
     [Fact]
     public void No_feature_slice_writes_audit_entries_itself()
     {
@@ -54,7 +77,8 @@ public sealed class AuditWiringTests
             .EnumerateFiles(features, "*.cs", SearchOption.AllDirectories)
             .Where(path => Path.GetRelativePath(features, path).StartsWith(reader, StringComparison.Ordinal)
                 ? Writes.IsMatch(File.ReadAllText(path))
-                : File.ReadAllText(path).Contains("AuditEntr", StringComparison.Ordinal))
+                : File.ReadAllText(path).Replace(AccountRow, "", StringComparison.Ordinal)
+                    .Contains("AuditEntr", StringComparison.Ordinal))
             .Select(path => Path.GetRelativePath(features, path))];
 
         Assert.True(offenders.Count == 0, "Audit code in a slice (the interceptor owns it): " + string.Join(", ", offenders));

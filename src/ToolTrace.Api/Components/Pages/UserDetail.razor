@@ -1,0 +1,232 @@
+@page "/users/{Id:guid}"
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@using ToolTrace.Api.Features.Users
+@using ToolTrace.Domain.Users
+@using ToolTrace.Infrastructure.Auditing
+@inject UiDispatcher Dispatcher
+@inject ToastService Notify
+
+<PageTitle>@(Data?.User?.Email ?? "Account") · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="users">← All users</a></p>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Data.User is not { } user)
+{
+    <h1>Account not found</h1>
+    <p>There is no account with this id.</p>
+}
+else
+{
+    <div class="title-row">
+        <h1>@(user.Email ?? user.Id)</h1>
+        <StatusBadge Value="user.Status" />
+        <span class="title-link">
+            <a href="audit?entityType=@AccountAudit.EntityType&entityId=@user.Id">Change history</a> ·
+            <a href="audit?userId=@user.Id">What this person did</a>
+        </span>
+    </div>
+    <p class="lead">@Summary(user)</p>
+
+    @if (_startPassword is { } startPassword)
+    {
+        <section class="card">
+            <StartPasswordNote Email="@user.Email" Password="@startPassword" />
+        </section>
+    }
+
+    @if (Data.IsOwn)
+    {
+        <section class="card">
+            <p>
+                This is your own account. Another administrator can change its role or deactivate it, so nobody locks
+                themselves out by accident. You can <a href="password">change your password</a> yourself.
+            </p>
+        </section>
+    }
+    else
+    {
+        <div class="grid">
+            <section class="card">
+                <h2>Role</h2>
+                <form class="filters" @onsubmit="ChangeRoleAsync" @onsubmit:preventDefault>
+                    <label>
+                        New role
+                        <select @bind="_role">
+                            <option value="">Choose a role</option>
+                            @foreach (string role in RoleNames.All.Reverse().Where(role => role != user.Role))
+                            {
+                                <option @key="role" value="@role">@role</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary" disabled="@(Blocked || _role.Length == 0)">Change role</button>
+                </form>
+                <p class="hint">The person is signed out and signs in again with the new role.</p>
+            </section>
+
+            <section class="card">
+                <h2>Password</h2>
+                @if (_confirm == Confirm.Reset)
+                {
+                    <p>Make a new start password? The old password stops working and the person is signed out.</p>
+                    <div class="actions">
+                        <button type="button" class="btn btn-primary" disabled="@Blocked" @onclick="ResetPasswordAsync">Yes, make a new one</button>
+                        <button type="button" class="btn" @onclick="() => _confirm = Confirm.None">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="muted">For someone who forgot the password or is locked out.</p>
+                    <button type="button" class="btn" disabled="@Blocked" @onclick="() => _confirm = Confirm.Reset">Reset password…</button>
+                }
+            </section>
+
+            <section class="card">
+                <h2>Access</h2>
+                @if (user.Status == AccountStatus.Deactivated)
+                {
+                    <p class="muted">Nobody can sign in with this account. Its name stays in the history.</p>
+                    <button type="button" class="btn" disabled="@Blocked" @onclick="() => SetActiveAsync(true)">Activate again</button>
+                }
+                else if (_confirm == Confirm.Deactivate)
+                {
+                    <p>Deactivate this account? The person is signed out at once and cannot sign in any more.</p>
+                    <div class="actions">
+                        <button type="button" class="btn btn-danger" disabled="@Blocked" @onclick="() => SetActiveAsync(false)">Yes, deactivate</button>
+                        <button type="button" class="btn" @onclick="() => _confirm = Confirm.None">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="muted">For someone who leaves. An account is never deleted, because the history names it.</p>
+                    <button type="button" class="btn btn-danger" disabled="@Blocked" @onclick="() => _confirm = Confirm.Deactivate">Deactivate account…</button>
+                }
+            </section>
+        </div>
+    }
+
+    <section class="card">
+        <h2>What each role may do</h2>
+        <RoleGuide />
+    </section>
+}
+
+@code {
+    private enum Confirm
+    {
+        None,
+        Reset,
+        Deactivate,
+    }
+
+    private Confirm _confirm;
+    private string _role = "";
+    private string? _startPassword;
+    private string? _error;
+    private bool _first = true;
+    private bool _busy;
+    private int _version;
+
+    public sealed record UserPageData(Guid Id, UserResponse? User, bool IsOwn);
+
+    [PersistentState]
+    public UserPageData? Data { get; set; }
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private bool Blocked => _busy || !RendererInfo.IsInteractive;
+
+    private static string Summary(UserResponse user) => string.Join(" · ", new[]
+    {
+        user.Role ?? "No role",
+        user.DeactivatedAtUtc is { } since ? $"deactivated since {Labels.Time(since)}" : null,
+        user.LockedUntilUtc is { } until ? $"locked after wrong passwords until {Labels.Time(until.UtcDateTime)}" : null,
+        user.MustChangePassword ? "the start password is not replaced yet" : null,
+    }.Where(part => part is not null));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Id == Id;
+        _first = false;
+        if (!prerendered)
+        {
+            if (Data?.Id != Id)
+            {
+                (Data, _confirm, _role, _startPassword) = (null, Confirm.None, "", null);
+            }
+
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        int version = ++_version;
+        Guid id = Id;
+        string? own = (await Dispatcher.UserAsync()).FindFirst(HttpContextCurrentUser.SubjectClaimType)?.Value;
+        UiResult<UserResponse?> found =
+            await Dispatcher.SendAsync<GetUserByIdRequest, UserResponse?>(new(id), AuthPolicies.Admin);
+        if (version != _version)
+        {
+            return;
+        }
+
+        _error = found.Error;
+        Data = found.Succeeded ? new UserPageData(id, found.Value, found.Value?.Id == own) : null;
+    }
+
+    /// <summary>One action at a time, followed by a fresh read, also after a refusal: the page may be out of date.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        finally
+        {
+            (_busy, _confirm) = (false, Confirm.None);
+        }
+    }
+
+    private Task ChangeRoleAsync() => RunAsync(async () =>
+    {
+        ChangeUserRoleRequest details = new(_role);
+        UiResult<UserResponse?> result = await Dispatcher.SendAsync<ChangeUserRoleCommand, UserResponse?>(
+            new(Id, _role), AuthPolicies.Admin, details);
+        if (Notify.Report(result, $"The role is now {_role}."))
+        {
+            _role = "";
+        }
+    });
+
+    private Task ResetPasswordAsync() => RunAsync(async () =>
+    {
+        UiResult<StartPasswordResponse?> result =
+            await Dispatcher.SendAsync<ResetUserPasswordCommand, StartPasswordResponse?>(new(Id), AuthPolicies.Admin);
+        Notify.Report(result, "The account has a new start password.");
+        _startPassword = result.Value?.StartPassword;
+    });
+
+    private Task SetActiveAsync(bool active) => RunAsync(async () =>
+        Notify.Report(
+            await Dispatcher.SendAsync<SetUserActiveCommand, UserResponse?>(new(Id, active), AuthPolicies.Admin),
+            active ? "The account can be used again." : "The account is deactivated."));
+}

@@ -6,7 +6,9 @@ using ToolTrace.Api.Ui;
 
 namespace ToolTrace.Api.Common.RateLimiting;
 
-/// <summary>Section <c>RateLimiting:Auth</c>: how often one address may call login, register and refresh.</summary>
+/// <summary>
+/// Section <c>RateLimiting:Auth</c>: how often one address may sign in, register, refresh or change a password.
+/// </summary>
 public sealed class AuthRateLimitOptions
 {
     public const string SectionName = "RateLimiting:Auth";
@@ -82,11 +84,13 @@ public static class AuthRateLimiting
             .CreateLogger(typeof(AuthRateLimiting))
             .LogWarning("Rate limit reached on {Path}", http.Request.Path);
 
-        // The sign-in form is a page: send the browser back to it with a message, not a JSON problem.
+        // The sign-in and password forms are pages: send the browser back with a message, not a JSON problem.
         if (http.Request.Path.StartsWithSegments(AccountEndpoints.Path))
         {
             http.Response.StatusCode = StatusCodes.Status303SeeOther;
-            http.Response.Headers.Location = "/login?error=busy";
+            http.Response.Headers.Location = http.Request.Path.StartsWithSegments(AccountEndpoints.PasswordPath)
+                ? "/password?error=busy"
+                : "/login?error=busy";
             return;
         }
 

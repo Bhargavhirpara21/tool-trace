@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using ToolTrace.Domain.Users;
 
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
@@ -27,6 +28,15 @@ public static class DemoUsers
         new(WellKnownUserIds.Operator, "operator@tooltrace.demo", RoleNames.Operator);
 
     public static IReadOnlyList<DemoUser> All { get; } = [Admin, Supervisor, Operator];
+
+    /// <summary>
+    /// Whether this is a demo account that visitors share: it is seeded in this environment and still has the published
+    /// password. One visitor must not be able to change it and lock the others out.
+    /// </summary>
+    public static bool IsShared(string userId, string password, IHostEnvironment environment) =>
+        SeedEnvironments.AllowsSeeding(environment)
+        && password == Password
+        && All.Any(demo => demo.Id == userId);
 
     /// <summary>
     /// The password <paramref name="user"/> is created with, or <c>null</c> when the account must not exist: an Admin

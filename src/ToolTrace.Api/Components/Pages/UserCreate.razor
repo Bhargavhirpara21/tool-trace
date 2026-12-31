@@ -1,0 +1,84 @@
+@page "/users/new"
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@using ToolTrace.Api.Features.Users
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+
+<PageTitle>New account · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="users">← All users</a></p>
+
+<h1>New account</h1>
+
+@if (_created is { } created)
+{
+    <section class="card">
+        <StartPasswordNote Email="@created.User.Email" Password="@created.StartPassword" />
+        <div class="actions">
+            <a class="btn" href="users/@created.User.Id">Open the account</a>
+            <button type="button" class="btn" @onclick="Again">Create another account</button>
+        </div>
+    </section>
+}
+else
+{
+    <div class="grid">
+        <section class="card">
+            <form class="stack" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                <label>
+                    E-mail, which is also the sign-in name
+                    <input type="email" maxlength="256" autocomplete="off" required @bind="_email" />
+                </label>
+                <label>
+                    Role
+                    <select required @bind="_role">
+                        <option value="">Choose a role</option>
+                        @foreach (string role in RoleNames.All.Reverse())
+                        {
+                            <option value="@role">@role</option>
+                        }
+                    </select>
+                </label>
+                @if (_error is not null)
+                {
+                    <p class="alert" role="alert">@_error</p>
+                }
+                <button type="submit" class="btn btn-primary" disabled="@(_busy || !RendererInfo.IsInteractive)">Create account</button>
+            </form>
+        </section>
+        <section class="card">
+            <h2>What each role may do</h2>
+            <RoleGuide />
+        </section>
+    </div>
+}
+
+@code {
+    private string _email = "";
+    private string _role = "";
+    private string? _error;
+    private bool _busy;
+    private StartPasswordResponse? _created;
+
+    private async Task CreateAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            UiResult<StartPasswordResponse> result = await Dispatcher.SendAsync<CreateUserRequest, StartPasswordResponse>(
+                new(_email.Trim(), _role), AuthPolicies.Admin);
+            (_created, _error) = (result.Value, result.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Again() => (_created, _email, _role) = (null, "", "");
+}

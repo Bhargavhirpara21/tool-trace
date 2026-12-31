@@ -3,6 +3,7 @@ using ToolTrace.Domain.Auditing;
 using ToolTrace.Domain.Machines;
 using ToolTrace.Domain.Orders;
 using ToolTrace.Domain.Tools;
+using ToolTrace.Infrastructure.Auditing;
 
 namespace ToolTrace.Api.Components;
 
@@ -27,6 +28,7 @@ public static class Labels
         "ProductionOrder" => "Production order",
         "ToolAssignment" => "Tool assignment",
         "InspectionRecord" => "Inspection",
+        AccountAudit.EntityType => "Account",
         _ => entityType,
     };
 

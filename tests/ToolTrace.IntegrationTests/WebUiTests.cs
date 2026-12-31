@@ -1,8 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Features.Users;
+using ToolTrace.Api.Ui;
+using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Persistence.Seeding;
 
 namespace ToolTrace.IntegrationTests;
@@ -97,6 +101,79 @@ public sealed partial class WebUiTests(SqlServerApp app)
     }
 
     [SqlServerFact]
+    public async Task A_start_password_leads_to_the_form_that_replaces_it_and_then_into_the_application()
+    {
+        using HttpClient admin = await app.AsAdminAsync();
+        string email = $"{Guid.NewGuid():N}@tooltrace.test";
+        StartPasswordResponse created = await admin.PostAsJsonAsync("/api/v1/users", new { email, role = RoleNames.Operator })
+            .ReadAsync<StartPasswordResponse>();
+        using HttpClient browser = Browser();
+
+        using HttpResponseMessage first = await SignInAsync(browser, email, created.StartPassword, returnUrl: "/tools");
+        Assert.Equal("/password?reason=start&returnUrl=%2Ftools", first.Headers.Location!.OriginalString);
+        using HttpResponseMessage stillOutside = await browser.GetAsync(Relative("/tools"));
+        Assert.Equal(HttpStatusCode.Redirect, stillOutside.StatusCode);
+
+        // The address was typed once; the form shows it again, although it is not part of the URL.
+        string form = await browser.GetStringAsync(first.Headers.Location);
+        Assert.Contains("Choose your own password", form, StringComparison.Ordinal);
+        Assert.Contains($"value=\"{email}\"", form, StringComparison.Ordinal);
+
+        const string own = "My-0wn-Passw0rd";
+        foreach ((string current, string replacement, string repeat, string code) in new[]
+        {
+            (created.StartPassword, own, own + "x", "repeat"),
+            (created.StartPassword, "password", "password", "weak"),
+            (created.StartPassword, created.StartPassword, created.StartPassword, "same"),
+            ("Wrong123!", own, own, "invalid"),
+        })
+        {
+            using HttpResponseMessage refused = await ChangePasswordAsync(browser, email, current, replacement, repeat);
+            Assert.Equal($"/password?reason=start&error={code}&returnUrl=%2Ftools", refused.Headers.Location!.OriginalString);
+        }
+
+        using HttpResponseMessage changed = await ChangePasswordAsync(browser, email, created.StartPassword, own, own);
+        Assert.Equal("/tools", changed.Headers.Location!.OriginalString);
+        Assert.Contains("DR-0001", await browser.GetStringAsync(Relative("/tools")), StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_deactivated_account_sees_nothing_more_and_cannot_come_back()
+    {
+        using HttpClient admin = await app.AsAdminAsync();
+        string email = $"{Guid.NewGuid():N}@tooltrace.test";
+        StartPasswordResponse created = await admin.PostAsJsonAsync("/api/v1/users", new { email, role = RoleNames.Operator })
+            .ReadAsync<StartPasswordResponse>();
+        const string own = "My-0wn-Passw0rd";
+        using HttpClient browser = Browser();
+        using HttpResponseMessage first = await SignInAsync(browser, email, created.StartPassword, returnUrl: "/tools");
+        using HttpResponseMessage signedIn = await ChangePasswordAsync(browser, email, created.StartPassword, own, own);
+
+        await admin.PostAsync(Relative($"/api/v1/users/{created.User.Id}/deactivate"), null).ReadAsync<UserResponse>();
+
+        // The cookie is checked once a minute, what a page asks for every time.
+        string tools = await browser.GetStringAsync(Relative("/tools"));
+        Assert.DoesNotContain("DR-0001", tools, StringComparison.Ordinal);
+        Assert.Contains(UiDispatcher.SessionEnded, tools, StringComparison.Ordinal);
+
+        using HttpResponseMessage again = await SignInAsync(browser, email, own);
+        Assert.Equal("/login?error=deactivated&returnUrl=%2F", again.Headers.Location!.OriginalString);
+    }
+
+    [SqlServerFact]
+    public async Task The_account_pages_are_for_admins()
+    {
+        using HttpClient supervisor = Browser();
+        using HttpResponseMessage signedIn = await SignInAsync(supervisor, DemoUsers.Supervisor.Email);
+
+        foreach (string path in new[] { "/users", "/users/new", $"/users/{DemoUsers.Operator.Id}" })
+        {
+            using HttpResponseMessage refused = await supervisor.GetAsync(Relative(path));
+            Assert.Equal("/access-denied", refused.Headers.Location!.AbsolutePath);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Every_page_renders_on_the_server()
     {
         int toolId = await app.QueryAsync(db => db.Tools.Where(t => t.ToolNumber == "DR-0001").Select(t => t.Id).SingleAsync());
@@ -115,6 +192,13 @@ public sealed partial class WebUiTests(SqlServerApp app)
             ("/machines/999999", "Machine not found"),
             ("/orders", "Quality check"),
             ("/audit?entityType=Tool&from=2000-01-01", "Created"),
+            ("/audit?entityType=User", "Record type"),
+            ("/users?role=Supervisor", DemoUsers.Supervisor.Email),
+            ("/users/new", "What each role may do"),
+            ($"/users/{DemoUsers.Operator.Id}", "Deactivate account"),
+            ($"/users/{DemoUsers.Admin.Id}", "This is your own account"),
+            ($"/users/{Guid.NewGuid()}", "Account not found"),
+            ("/password", "Change your password"),
             ("/status", "System status"),
         ];
         foreach ((string path, string expected) in pages)
@@ -164,6 +248,24 @@ public sealed partial class WebUiTests(SqlServerApp app)
         Assert.Contains("; secure", cookie, StringComparison.OrdinalIgnoreCase);
     }
 
+    [SqlServerFact]
+    public async Task Too_many_attempts_lead_back_to_the_form_with_a_sentence()
+    {
+        await using WebApplicationFactory<Program> strict = app.Factory.WithWebHostBuilder(builder => builder
+            .UseSetting("RateLimiting:Auth:TokenLimit", "1")
+            .UseSetting("RateLimiting:Auth:TokensPerPeriod", "1"));
+        using HttpClient browser = strict.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using HttpResponseMessage first = await SignInAsync(browser, "nobody@tooltrace.test", "Wrong123!");
+        Assert.StartsWith("/login?error=invalid", first.Headers.Location!.OriginalString, StringComparison.Ordinal);
+
+        using HttpResponseMessage signIn = await SignInAsync(browser, "nobody@tooltrace.test", "Wrong123!");
+        using HttpResponseMessage password = await ChangePasswordAsync(browser, "nobody@tooltrace.test", "a", "b", "b");
+        Assert.Equal("/login?error=busy", signIn.Headers.Location!.OriginalString);
+        Assert.Equal("/password?error=busy", password.Headers.Location!.OriginalString);
+        Assert.Contains("Wait a minute", await browser.GetStringAsync(password.Headers.Location), StringComparison.Ordinal);
+    }
+
     [SqlServerTheory]
     [InlineData("/app.css", "text/css")]
     [InlineData("/favicon.svg", "image/svg+xml")]
@@ -198,6 +300,23 @@ public sealed partial class WebUiTests(SqlServerApp app)
             new("returnUrl", returnUrl),
         ]);
         return await browser.PostAsync(Relative("/account/login"), form);
+    }
+
+    /// <summary>Fills in the form that a start password opened, for somebody who wanted to see the tools.</summary>
+    private static async Task<HttpResponseMessage> ChangePasswordAsync(
+        HttpClient browser, string email, string current, string replacement, string repeat)
+    {
+        using FormUrlEncodedContent form = new(
+        [
+            new("__RequestVerificationToken", await FormTokenAsync(browser, "/password")),
+            new("email", email),
+            new("currentPassword", current),
+            new("newPassword", replacement),
+            new("repeatPassword", repeat),
+            new("reason", "start"),
+            new("returnUrl", "/tools"),
+        ]);
+        return await browser.PostAsync(Relative("/account/password"), form);
     }
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]

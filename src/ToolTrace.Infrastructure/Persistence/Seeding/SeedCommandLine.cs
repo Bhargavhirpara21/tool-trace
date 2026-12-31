@@ -1,3 +1,5 @@
+using ToolTrace.Infrastructure.CommandLine;
+
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
 
 /// <summary>
@@ -15,9 +17,6 @@ public static class SeedCommandLine
         "Usage: ToolTrace.Api seed [--perf] [--environment <name>] [--urls <urls>]\n" +
         "  seed           apply pending migrations and seed the demo dataset (only into an empty database)\n" +
         "  seed --perf    apply pending migrations and add the NFR-3 performance dataset (idempotent)";
-
-    /// <summary>Host switches that may accompany the seed command; each takes exactly one value.</summary>
-    private static readonly string[] HostSwitches = ["--environment", "--urls"];
 
     /// <summary>
     /// Recognises the seed command at the start of <paramref name="args"/>. Returns <see langword="false"/> when
@@ -55,27 +54,10 @@ public static class SeedCommandLine
 
                 perf = true;
             }
-            else if (HostSwitches.FirstOrDefault(s => IsSwitch(arg, s)) is { } hostSwitch)
+            else if (CommandLineOption.TryTakeHostSwitch(args, ref i, host, out error))
             {
-                if (arg.Contains('=', StringComparison.Ordinal))
+                if (error is not null)
                 {
-                    // --environment=Demo form: the value is part of the token.
-                    if (arg.Length == hostSwitch.Length + 1)
-                    {
-                        error = $"'{hostSwitch}' requires a value.";
-                        return true;
-                    }
-
-                    host.Add(arg);
-                }
-                else if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
-                {
-                    host.Add(arg);
-                    host.Add(args[++i]);
-                }
-                else
-                {
-                    error = $"'{hostSwitch}' requires a value.";
                     return true;
                 }
             }
@@ -90,8 +72,4 @@ public static class SeedCommandLine
         hostArgs = [.. host];
         return true;
     }
-
-    private static bool IsSwitch(string arg, string hostSwitch) =>
-        string.Equals(arg, hostSwitch, StringComparison.OrdinalIgnoreCase)
-        || arg.StartsWith(hostSwitch + "=", StringComparison.OrdinalIgnoreCase);
 }

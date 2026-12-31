@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using ToolTrace.Api.Common.RateLimiting;
 using ToolTrace.Api.Features.Auth;
+using ToolTrace.Api.Features.Users;
 using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Api.Common.Auth;
@@ -44,7 +45,7 @@ public static class AuthenticationSetup
                 // failed (signature, issuer, audience, expiry), which helps an attacker more than a client.
                 bearer.IncludeErrorDetails = false;
 
-                // After the signature and claims checks: the subject must still be an account (TokenSubjectValidation).
+                // After the signature and claims checks: the account may still act (TokenSubjectValidation).
                 bearer.Events = new JwtBearerEvents { OnTokenValidated = TokenSubjectValidation.ValidateAsync };
 
                 bearer.TokenValidationParameters = new TokenValidationParameters
@@ -75,10 +76,13 @@ public static class AuthenticationSetup
         // Infrastructure. CredentialVerifier asks it whether an account may sign in at all.
         new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole), services).AddSignInManager();
 
-        services.TryAddScoped<ITokenSubjectCheck, DatabaseTokenSubjectCheck>();
+        services.TryAddScoped<ISessionCheck, DatabaseSessionCheck>();
         services.AddSingleton<AccessTokenFactory>();
         services.AddScoped<AuthTokenService>();
         services.AddScoped<CredentialVerifier>();
+        services.AddScoped<PasswordChanger>();
+        services.AddScoped<AccountAdministration>();
+        services.AddOptions<AccountOptions>().Bind(configuration.GetSection(AccountOptions.SectionName));
 
         // Lockout protects one account; this limits how fast one address can try any account.
         services.AddAuthRateLimiting(configuration);

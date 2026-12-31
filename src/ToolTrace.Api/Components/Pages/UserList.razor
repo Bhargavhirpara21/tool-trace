@@ -1,0 +1,176 @@
+@page "/users"
+@attribute [Authorize(Policy = AuthPolicies.Admin)]
+@using ToolTrace.Api.Features.Users
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+<PageTitle>Users · ToolTrace</PageTitle>
+
+<div class="title-row">
+    <h1>Users</h1>
+    <a class="btn btn-primary title-link" href="users/new">New account</a>
+</div>
+<p class="lead">Who can sign in here, and what they may do.</p>
+
+<form class="filters" method="get" action="users" @onsubmit="Apply" @onsubmit:preventDefault>
+    <label>
+        Search
+        <input type="search" name="q" maxlength="100" placeholder="E-mail" @bind="_search" />
+    </label>
+    <label>
+        Role
+        <select name="role" @bind="_role" @bind:after="Apply">
+            <option value="">All roles</option>
+            @foreach (string role in RoleNames.All)
+            {
+                <option value="@role">@role</option>
+            }
+        </select>
+    </label>
+    <label>
+        Status
+        <select name="status" @bind="_status" @bind:after="Apply">
+            <option value="">All statuses</option>
+            @foreach (AccountStatus status in Enum.GetValues<AccountStatus>())
+            {
+                <option value="@status">@Labels.Of(status)</option>
+            }
+        </select>
+    </label>
+    <button type="submit" class="btn btn-primary" disabled="@(!RendererInfo.IsInteractive)">Search</button>
+    @if (_request is { Search: not null } or { Role: not null } or { Status: not null })
+    {
+        <a class="btn" href="users">Clear filters</a>
+    }
+</form>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+else if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr>
+                    <SortHeader Column="email" Title="E-mail" Sort="@_request?.Sort" DefaultSort="@UserSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (UserResponse user in Data.Page.Items)
+                {
+                    <tr @key="user.Id">
+                        <td><a href="users/@user.Id">@(user.Email ?? user.Id)</a></td>
+                        <td>@(user.Role ?? "None")</td>
+                        <td><StatusBadge Value="user.Status" /></td>
+                        <td class="muted">
+                            @if (user.DeactivatedAtUtc is { } since)
+                            {
+                                <span>Since @Labels.Time(since)</span>
+                            }
+                            else if (user.LockedUntilUtc is { } until)
+                            {
+                                <span>Locked after wrong passwords until @Labels.Time(until.UtcDateTime)</span>
+                            }
+                            else if (user.MustChangePassword)
+                            {
+                                <span>Start password not replaced yet</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Data.Page.Items.Count == 0)
+                {
+                    <tr><td colspan="4" class="muted">No account matches.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <Pager Page="Data.Page.Page" TotalPages="Data.Page.TotalPages" TotalCount="Data.Page.TotalCount" Noun="account"
+           Address="@Navigation.Uri" />
+}
+
+@code {
+    private ListUsersRequest? _request;
+    private string _search = "";
+    private string _role = "";
+    private string _status = "";
+    private string? _error;
+    private bool _first = true;
+    private int _version;
+
+    public sealed record UserListData(ListUsersRequest Request, PagedResult<UserResponse> Page);
+
+    [PersistentState]
+    public UserListData? Data { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? SearchQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "role")]
+    private string? RoleQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")]
+    private string? StatusQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? SortQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _request = new ListUsersRequest(
+            QueryValues.Page(PageQuery),
+            PageSize: null,
+            QueryValues.Sort(SortQuery, UserSorts.Map),
+            QueryValues.Text(SearchQuery, 100),
+            RoleNames.All.FirstOrDefault(role => string.Equals(role, RoleQuery, StringComparison.OrdinalIgnoreCase)),
+            QueryValues.Choice<AccountStatus>(StatusQuery));
+        _search = _request.Search ?? "";
+        _role = _request.Role ?? "";
+        _status = _request.Status?.ToString() ?? "";
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Request == _request;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync(_request);
+        }
+    }
+
+    private async Task LoadAsync(ListUsersRequest request)
+    {
+        int version = ++_version;
+        UiResult<PagedResult<UserResponse>> result =
+            await Dispatcher.SendAsync<ListUsersRequest, PagedResult<UserResponse>>(request, AuthPolicies.Admin);
+        if (version != _version)
+        {
+            return; // a newer filter is on its way
+        }
+
+        _error = result.Error;
+        Data = result.Value is { } page ? new UserListData(request, page) : null;
+    }
+
+    private void Apply() =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters("users", new Dictionary<string, object?>
+        {
+            ["q"] = QueryValues.Text(_search, 100),
+            ["role"] = QueryValues.Text(_role, 20),
+            ["status"] = QueryValues.Text(_status, 20),
+            ["sort"] = _request?.Sort,
+        }));
+}

@@ -12,6 +12,7 @@ using ToolTrace.Api.Ui;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Auditing;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.UnitTests.Ui;
 
@@ -71,6 +72,18 @@ public sealed class UiDispatcherTests
         Assert.Null(ActorOverride.UserId);
     }
 
+    [Fact]
+    public async Task Nothing_happens_in_a_session_that_an_administrator_has_ended()
+    {
+        Spy spy = new() { SessionIsValid = false };
+
+        UiResult<string> result = await Dispatcher(spy).SendAsync<Ping, string>(new("hello"));
+
+        Assert.Equal(UiDispatcher.SessionEnded, result.Error);
+        Assert.Empty(spy.Calls);
+        Assert.Equal((WellKnownUserIds.Operator, "the-stamp"), Assert.Single(spy.Checks));
+    }
+
     public static TheoryData<Exception, string> Failures() => new()
     {
         { new DomainRuleViolationException("Tool.Retired", "The tool is retired."), "The tool is retired." },
@@ -101,6 +114,7 @@ public sealed class UiDispatcherTests
         services.AddAuthorizationBuilder().AddToolTracePolicies();
         services.AddSingleton(spy);
         services.AddScoped<ScopedThing>();
+        services.AddScoped<ISessionCheck, SessionCheck>();
         services.AddScoped<IHandler<Ping, string>, PingHandler>();
         services.AddScoped<IValidator<Ping>, PingValidator>();
         ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -108,7 +122,11 @@ public sealed class UiDispatcherTests
         ClaimsIdentity identity = role is null
             ? new ClaimsIdentity()
             : new ClaimsIdentity(
-                [new Claim("sub", WellKnownUserIds.Operator), new Claim(AuthenticationSetup.RoleClaimType, role)],
+                [
+                    new Claim("sub", WellKnownUserIds.Operator),
+                    new Claim(AuthenticationSetup.RoleClaimType, role),
+                    new Claim(SessionStamp.ClaimType, "the-stamp"),
+                ],
                 authenticationType: "test", nameType: "sub", roleType: AuthenticationSetup.RoleClaimType);
 
         return new UiDispatcher(
@@ -132,6 +150,19 @@ public sealed class UiDispatcherTests
         public List<(string? Actor, ScopedThing Scoped)> Calls { get; } = [];
 
         public Exception? Failure { get; init; }
+
+        public bool SessionIsValid { get; init; } = true;
+
+        public List<(string UserId, string? Stamp)> Checks { get; } = [];
+    }
+
+    private sealed class SessionCheck(Spy spy) : ISessionCheck
+    {
+        public Task<bool> IsValidAsync(string userId, string? stamp, CancellationToken cancellationToken)
+        {
+            spy.Checks.Add((userId, stamp));
+            return Task.FromResult(spy.SessionIsValid);
+        }
     }
 
     private sealed class PingHandler(Spy spy, ScopedThing scoped) : IHandler<Ping, string>

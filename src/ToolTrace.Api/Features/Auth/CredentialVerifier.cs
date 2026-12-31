@@ -5,10 +5,17 @@ using ToolTrace.Infrastructure.Identity;
 namespace ToolTrace.Api.Features.Auth;
 
 /// <summary>The outcome of checking an e-mail and password.</summary>
-/// <param name="User">The account, only when the password was right.</param>
+/// <param name="User">
+/// The account, only when the password was right and the account is active. Whoever signs it in must still look at
+/// <see cref="ApplicationUser.MustChangePassword"/>.
+/// </param>
 /// <param name="IsLockedOut">The account is locked; <paramref name="LockoutEnd"/> says until when.</param>
 /// <param name="LockoutEnd">When the lockout ends.</param>
-public sealed record CredentialResult(ApplicationUser? User, bool IsLockedOut = false, DateTimeOffset? LockoutEnd = null);
+/// <param name="IsDeactivated">
+/// The password was right, but an Admin deactivated the account. Only someone who knows the password learns this.
+/// </param>
+public sealed record CredentialResult(
+    ApplicationUser? User, bool IsLockedOut = false, DateTimeOffset? LockoutEnd = null, bool IsDeactivated = false);
 
 /// <summary>
 /// The one password check of the application (FR-1.1 / FR-1.4), used by every way of signing in, so lockout and the
@@ -49,7 +56,9 @@ public sealed class CredentialVerifier(
         if (await signInManager.CanSignInAsync(user) && await userManager.CheckPasswordAsync(user, password))
         {
             await userManager.CompleteSignInAttemptAsync(user, attempt);
-            return new CredentialResult(user);
+            return user.DeactivatedAtUtc is null
+                ? new CredentialResult(user)
+                : new CredentialResult(null, IsDeactivated: true);
         }
 
         return attempt.LockedUntil is { } end
