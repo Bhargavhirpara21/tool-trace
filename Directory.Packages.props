@@ -38,6 +38,14 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup Label="Excel">
+    <!-- FR-11.4: tool lists from and to Excel. Both are MIT. ClosedXML writes sheets with formats and choices; it brings
+         along MIT packages and SixLabors.Fonts (Apache-2.0). ExcelDataReader only reads cells, so it also reads what other
+         programs and old versions of Excel have written. -->
+    <PackageVersion Include="ClosedXML" Version="0.105.1" />
+    <PackageVersion Include="ExcelDataReader" Version="3.9.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Testing">
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <!-- In-memory server for database-free tests of the HTTP pipeline (validation, ProblemDetails). -->

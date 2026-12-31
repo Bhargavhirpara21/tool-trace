@@ -29,7 +29,16 @@ public sealed record CreateToolRequest(
     decimal MaxWearLimit,
     string StorageBin,
     string? Manufacturer = null,
-    string? ArticleNumber = null) : IToolDetails;
+    string? ArticleNumber = null) : IToolDetails
+{
+    /// <summary>The new tool, once the request has passed its validator.</summary>
+    public Tool ToTool()
+    {
+        Tool tool = new() { ToolNumber = ToolNumber, Name = "", StorageBin = "" };
+        this.ApplyTo(tool);
+        return tool;
+    }
+}
 
 public sealed class CreateToolValidator : AbstractValidator<CreateToolRequest>
 {
@@ -54,8 +63,7 @@ public sealed class CreateToolHandler(ToolTraceDbContext db) : IHandler<CreateTo
             throw Duplicate(request.ToolNumber);
         }
 
-        Tool tool = new() { ToolNumber = request.ToolNumber, Name = "", StorageBin = "" };
-        request.ApplyTo(tool);
+        Tool tool = request.ToTool();
         db.Tools.Add(tool);
 
         try

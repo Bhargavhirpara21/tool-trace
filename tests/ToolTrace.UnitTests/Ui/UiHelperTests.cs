@@ -64,6 +64,14 @@ public sealed class UiHelperTests
         Assert.Equal("2026-03-01", QueryValues.Format(new DateOnly(2026, 3, 1)));
     }
 
+    [Theory]
+    [InlineData(new int[0], "")]
+    [InlineData(new[] { 7 }, "7")]
+    [InlineData(new[] { 2, 3, 4, 5, 9, 11, 12 }, "2–5, 9, 11–12")]
+    [InlineData(new[] { 1, 3, 5, 7, 8, 20 }, "1, 3, 5 and 3 more")]
+    public void Row_numbers_are_written_in_ranges(int[] rows, string expected) =>
+        Assert.Equal(expected, Labels.Ranges(rows, most: 3));
+
     [Fact]
     public void A_toast_reports_the_refusal_or_the_success()
     {

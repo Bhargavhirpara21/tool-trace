@@ -81,13 +81,14 @@ public static class UiSetup
         return services;
     }
 
-    /// <summary>The page routes, their assets and the sign-in form posts. Call after the authorization middleware.</summary>
+    /// <summary>The page routes, their assets, downloads and the sign-in form posts. Call after the authorization middleware.</summary>
     public static WebApplication MapToolTraceUi(this WebApplication app)
     {
         app.UseAntiforgery();
 
         app.MapStaticAssets();
         app.MapAccountEndpoints();
+        app.MapDownloadEndpoints();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
         return app;

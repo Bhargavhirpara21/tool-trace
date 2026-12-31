@@ -6,6 +6,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Only Spreadsheets uses these two: with their compile assets kept private, no other project can see their types. -->
+    <PackageReference Include="ClosedXML" PrivateAssets="compile;contentfiles;analyzers;build" />
+    <PackageReference Include="ExcelDataReader" PrivateAssets="compile;contentfiles;analyzers;build" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
   </ItemGroup>

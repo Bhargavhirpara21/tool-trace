@@ -1,0 +1,353 @@
+@page "/tools/import"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@using Microsoft.JSInterop
+@using ToolTrace.Api.Features.Tools
+@inject UiDispatcher Dispatcher
+
+<PageTitle>Import tools · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="tools">← All tools</a></p>
+
+<h1>Import a tool list</h1>
+<p class="lead">Bring in the tool list you already have. You see the result first; nothing is saved before you press Import.</p>
+
+<section class="card stack form">
+    <label>
+        Excel or CSV file
+        <InputFile accept=".xlsx,.xlsm,.xls,.csv,.txt" disabled="@(_isSaving || !RendererInfo.IsInteractive)" OnChange="ChooseAsync" />
+        <span class="hint">
+            One row for each tool, with a number of its own. The headings can be German or English. A CSV file can come
+            straight from your ERP or CAM system. At most @ToolSheetReader.MaxRows rows and 5 MB.
+        </span>
+    </label>
+    <p class="hint">
+        No list yet? <a href="@DownloadEndpoints.ExamplePath" download>Download an empty one</a> to fill in. It explains
+        every column.
+    </p>
+    @if (_sheets.Count > 1)
+    {
+        <label>
+            Sheet
+            <select disabled="@_isSaving" @bind="_sheet" @bind:after="CheckAsync">
+                @foreach (string sheet in _sheets)
+                {
+                    <option @key="sheet" value="@sheet">@sheet</option>
+                }
+            </select>
+        </label>
+    }
+</section>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (_isReading)
+{
+    <p class="muted" role="status">Reading the list…</p>
+}
+
+@if (_list is { } list)
+{
+    @if (list.IsSaved)
+    {
+        <div class="notice" role="status">
+            <p>@Count(list.New.Count, "tool") added. <a href="tools">Show all tools</a></p>
+            @if (list.RowsWithProblems > 0)
+            {
+                <p>
+                    @Count(list.RowsWithProblems, "row") could not be imported. Correct the list in Excel and choose it
+                    again: the tools that are here already are left alone.
+                </p>
+            }
+        </div>
+    }
+
+    <div class="kpis import-result">
+        <section class="card">
+            <h2>@(list.IsSaved ? "Added" : "New tools")</h2>
+            <p class="kpi">@list.New.Count</p>
+            <p class="muted">
+                One for each row.
+                @if (list.IgnoredHeadings.FirstOrDefault(ToolSheet.IsQuantity) is { } quantity)
+                {
+                    <text>The quantity in “@quantity” is not used: every tool here has a number of its own.</text>
+                }
+            </p>
+        </section>
+        <section class="card">
+            <h2>Already in the inventory</h2>
+            <p class="kpi">@list.AlreadyThere</p>
+            <p class="muted">Not changed.</p>
+        </section>
+        <section class="card @(list.RowsWithProblems > 0 ? "card-warning" : "")">
+            <h2>Rows with a problem</h2>
+            <p class="kpi">@list.RowsWithProblems</p>
+            <p class="muted">Not imported.</p>
+        </section>
+    </div>
+
+    @if (list.Gaps.Values.Any(count => count > 0))
+    {
+        <section class="card stack form">
+            <h2>What the list does not say</h2>
+            <div class="fields">
+                @if (list.Gaps[ToolGaps.MaxWearLimit] is > 0 and int withoutLimit)
+                {
+                    <label>
+                        Wear limit (mm) for @Count(withoutLimit, "tool")
+                        <input type="number" step="0.001" min="0.001" max="@ToolDetailsRules.MaxMillimetres" disabled="@_isSaving"
+                               @bind="_wearLimit" @bind:after="CheckAsync" />
+                        <span class="hint">At this measured wear a tool is marked as worn. You can change it for each tool later.</span>
+                    </label>
+                }
+                @if (list.Gaps[ToolGaps.StorageBin] is > 0 and int withoutBin)
+                {
+                    <label>
+                        Storage bin for @Count(withoutBin, "tool")
+                        <input maxlength="32" disabled="@_isSaving" @bind="_storageBin" @bind:after="CheckAsync" />
+                    </label>
+                }
+                @if (list.Gaps[ToolGaps.Type] is > 0 and int withoutType)
+                {
+                    <label>
+                        Type for @Count(withoutType, "tool")
+                        <select disabled="@_isSaving" @bind="_type" @bind:after="CheckAsync">
+                            <option value="">Choose a type</option>
+                            @foreach (ToolType type in Enum.GetValues<ToolType>())
+                            {
+                                <option value="@type">@Labels.Of(type)</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </div>
+        </section>
+    }
+
+    @if (!list.IsSaved && list.New.Count > 0)
+    {
+        <div class="actions import-actions">
+            <button type="button" class="btn btn-primary" disabled="@(_isReading || _isSaving)" @onclick="ImportAsync">
+                Import @Count(list.New.Count, "tool")
+            </button>
+            <a class="btn" href="tools">Cancel</a>
+        </div>
+    }
+
+    @if (list.Problems.Count > 0)
+    {
+        <section class="card table-card">
+            <h2>What to correct in the list</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Problem</th>
+                        <th>Rows in Excel</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (ListProblem problem in list.Problems.Take(MostProblems))
+                    {
+                        <tr>
+                            <td>@problem.Message</td>
+                            <td>@Labels.Ranges(problem.Rows, MostRanges)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (list.Problems.Count > MostProblems)
+            {
+                <p class="table-end muted">And @Count(list.Problems.Count - MostProblems, "more problem").</p>
+            }
+        </section>
+    }
+
+    @if (!list.IsSaved && list.New.Count > 0)
+    {
+        <section class="card table-card">
+            <h2>@(list.New.Count > MostTools ? $"The first {MostTools} new tools" : "New tools")</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="num">Row</th>
+                        <th>Number</th>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th class="num">Ø mm</th>
+                        <th class="num">Wear limit</th>
+                        <th>Bin</th>
+                        <th>Coating</th>
+                        <th>Manufacturer</th>
+                        <th>Article</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (ListedTool listed in list.New.Take(MostTools))
+                    {
+                        <tr @key="listed.Row">
+                            <td class="num">@listed.Row</td>
+                            <td class="nowrap">@listed.Tool.ToolNumber</td>
+                            <td>@listed.Tool.Name</td>
+                            <td class="nowrap">@(listed.Tool.Type is { } type ? Labels.Of(type) : "")</td>
+                            <td class="num">@Labels.Diameter(listed.Tool.DiameterMm)</td>
+                            <td class="num">@Labels.Millimetres(listed.Tool.MaxWearLimit)</td>
+                            <td>@listed.Tool.StorageBin</td>
+                            <td>@listed.Tool.Coating</td>
+                            <td>@listed.Tool.Manufacturer</td>
+                            <td>@listed.Tool.ArticleNumber</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (list.TypesFromNames > 0)
+            {
+                <p class="table-end muted">For @Count(list.TypesFromNames, "tool") the type was read from the name.</p>
+            }
+        </section>
+    }
+
+    <section class="card">
+        <h2>How the headings were understood</h2>
+        <dl class="facts">
+            @foreach (ToolColumn column in ToolSheet.Columns)
+            {
+                <dt>@column.Title</dt>
+                <dd>
+                    @if (list.Columns.FirstOrDefault(read => read.Title == column.Title) is { } read)
+                    {
+                        @read.Heading
+                    }
+                    else
+                    {
+                        <span class="muted">Not in the list</span>
+                    }
+                </dd>
+            }
+            @if (list.IgnoredHeadings.Count > 0)
+            {
+                <dt>Not imported</dt>
+                <dd>@string.Join(", ", list.IgnoredHeadings)</dd>
+            }
+        </dl>
+    </section>
+}
+
+@code {
+    private const int MostTools = 15;
+    private const int MostProblems = 50;
+    private const int MostRanges = 12;
+
+    private byte[]? _file;
+    private IReadOnlyList<string> _sheets = [];
+    private string? _sheet;
+
+    // 0.3 mm of flank wear is a common limit. The page says for how many tools it is used.
+    private decimal? _wearLimit = 0.3m;
+    private string? _storageBin;
+    private ToolType? _type;
+
+    private ImportToolsResponse? _list;
+    private string? _error;
+    private bool _isReading;
+    private bool _isSaving;
+    private int _version;
+
+    private async Task ChooseAsync(InputFileChangeEventArgs chosen)
+    {
+        int version = ++_version;
+        (_file, _sheets, _sheet, _list, _error) = (null, [], null, null, null);
+        if (chosen.FileCount == 0)
+        {
+            return;
+        }
+
+        if (chosen.File.Size > ImportToolsValidator.MaxFileBytes)
+        {
+            _error = ImportToolsValidator.TooLarge;
+            return;
+        }
+
+        _isReading = true;
+        byte[]? file = await UploadAsync(chosen.File);
+        if (version != _version)
+        {
+            return; // another file was chosen in the meantime
+        }
+
+        _isReading = false;
+        _file = file;
+        await CheckAsync();
+    }
+
+    private async Task<byte[]?> UploadAsync(IBrowserFile chosen)
+    {
+        try
+        {
+            using MemoryStream copy = new();
+            await using Stream upload = chosen.OpenReadStream(ImportToolsValidator.MaxFileBytes);
+            await upload.CopyToAsync(copy);
+            return copy.ToArray();
+        }
+        catch (Exception exception) when (exception is IOException or JSException or OperationCanceledException or TimeoutException)
+        {
+            _error = "The file could not be read from your computer. Please choose it again.";
+            return null;
+        }
+    }
+
+    /// <summary>Says what the list would change. Runs again when somebody fills in what the list does not say.</summary>
+    private async Task CheckAsync()
+    {
+        if (_file is null)
+        {
+            return;
+        }
+
+        int version = ++_version;
+        _isReading = true;
+        UiResult<ImportToolsResponse> result = await SendAsync(_file, save: false);
+        if (version != _version)
+        {
+            return; // a newer answer is on its way
+        }
+
+        _isReading = false;
+        Show(result);
+    }
+
+    private async Task ImportAsync()
+    {
+        if (_file is null || _isSaving || _isReading)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            Show(await SendAsync(_file, save: true));
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private Task<UiResult<ImportToolsResponse>> SendAsync(byte[] file, bool save) =>
+        Dispatcher.SendAsync<ImportToolsRequest, ImportToolsResponse>(
+            new(file, _sheet, new ToolDefaults(_type, _wearLimit, QueryValues.Text(_storageBin, 32)), save), AuthPolicies.Supervisor);
+
+    private void Show(UiResult<ImportToolsResponse> result)
+    {
+        _error = result.Error;
+        _list = result.Value;
+        if (result.Value is { } list)
+        {
+            (_sheets, _sheet) = (list.Sheets, list.Sheet);
+        }
+    }
+
+    private static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+}

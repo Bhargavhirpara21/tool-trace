@@ -7,9 +7,13 @@
 
 <div class="title-row">
     <h1>Tools</h1>
-    <AuthorizeView Policy="@AuthPolicies.Supervisor">
-        <a class="btn btn-primary title-link" href="tools/new">New tool</a>
-    </AuthorizeView>
+    <span class="title-link actions">
+        <a class="btn" href="@ExportLink" download>Export</a>
+        <AuthorizeView Policy="@AuthPolicies.Supervisor">
+            <a class="btn" href="tools/import">Import</a>
+            <a class="btn btn-primary" href="tools/new">New tool</a>
+        </AuthorizeView>
+    </span>
 </div>
 
 <form class="filters" method="get" action="tools" @onsubmit="Apply" @onsubmit:preventDefault>
@@ -38,7 +42,7 @@
         </select>
     </label>
     <button type="submit" class="btn btn-primary" disabled="@(!RendererInfo.IsInteractive)">Search</button>
-    @if (_request is { Search: not null } or { Type: not null } or { Status: not null })
+    @if (IsFiltered)
     {
         <a class="btn" href="tools">Clear filters</a>
     }
@@ -84,7 +88,7 @@ else
                 }
                 @if (Data.Page.Items.Count == 0)
                 {
-                    <tr><td colspan="8" class="muted">No tool matches.</td></tr>
+                    <tr><td colspan="8" class="muted">@(IsFiltered ? "No tool matches." : "There are no tools yet.")</td></tr>
                 }
             </tbody>
         </table>
@@ -159,12 +163,21 @@ else
         Data = result.Value is { } page ? new ToolListData(request, page) : null;
     }
 
-    private void Apply() =>
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters("tools", new Dictionary<string, object?>
+    private bool IsFiltered => _request is { Search: not null } or { Type: not null } or { Status: not null };
+
+    /// <summary>The file has the filters and the order of what the page shows now, not of what somebody is typing.</summary>
+    private string ExportLink => Link(DownloadEndpoints.ToolsPath,
+        _request?.Search, _request?.Type?.ToString(), _request?.Status?.ToString());
+
+    private void Apply() => Navigation.NavigateTo(
+        Link("tools", QueryValues.Text(_search, 100), QueryValues.Text(_type, 20), QueryValues.Text(_status, 20)));
+
+    private string Link(string path, string? search, string? type, string? status) =>
+        Navigation.GetUriWithQueryParameters(path, new Dictionary<string, object?>
         {
-            ["q"] = QueryValues.Text(_search, 100),
-            ["type"] = QueryValues.Text(_type, 20),
-            ["status"] = QueryValues.Text(_status, 20),
+            ["q"] = search,
+            ["type"] = type,
+            ["status"] = status,
             ["sort"] = _request?.Sort,
-        }));
+        });
 }
