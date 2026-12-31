@@ -8,7 +8,8 @@
 
 ## What works today
 
-- **Web UI** (Blazor, Interactive Server): a dashboard, tool and machine lists with detail pages, an orders board, the audit log (Admin) and a system status page. It covers the shop-floor actions: mount and release tools, log inspections, change tool and machine status, delete a tool and move orders through their states. Creating and editing records is done through the API for now.
+- **Web UI** (Blazor, Interactive Server): a dashboard, tools, machines and orders with search, filters and detail pages, an orders board, the audit log and a system status page. Records are added and edited in the pages, a tool can be copied, and the shop-floor actions are there too: mount and release tools, log inspections, change a status and move orders through their states.
+- **Accounts:** an Admin creates them, gives each one a role, resets a forgotten password and deactivates people who leave. A change ends the open sessions of that account at once.
 - **REST API** under `/api/v1`: JWT sign-in with refresh tokens, three roles, filtering, sorting and paging, Swagger UI.
 - **The same rules everywhere:** the UI and the API run the same handlers, so both enforce the order state machine, one machine per tool at a time, wear limits, soft delete and protection against overwriting someone else's change.
 - **Audit log:** every change is saved together with its audit entry, in one transaction.
@@ -28,23 +29,42 @@ The first start creates the database and fills it with demo data. Open http://lo
 | Demo account | Password | Can do |
 |---|---|---|
 | `operator@tooltrace.demo` | `Demo123!` | See everything on the shop floor, mount and release tools, log inspections, start and finish orders |
-| `supervisor@tooltrace.demo` | `Demo123!` | Also create and edit records (API), change status, delete tools, release, approve, reject and cancel orders |
-| `admin@tooltrace.demo` | `Demo123!` (Development only) | Also read the audit log, delete machines and delete unused tools for good |
+| `supervisor@tooltrace.demo` | `Demo123!` | Also add and edit tools, machines and orders, change status, delete tools, release, approve, reject and cancel orders |
+| `admin@tooltrace.demo` | `Demo123!` (Development only) | Also manage accounts, read the audit log and delete machines that were never used |
 
 For SQL Server running locally in Docker, the connection string looks like this:
 
 ```text
-Server=localhost,1433;Database=ToolTrace;User Id=sa;Password=<your SA password>;Encrypt=True;TrustServerCertificate=True
+Server=127.0.0.1,1433;Database=ToolTrace;User Id=sa;Password=<your SA password>;Encrypt=True;TrustServerCertificate=True
 ```
+
+## Your own installation, without demo data
+
+Outside `Development` the application starts empty, creates no demo accounts and does not change its database by itself. A command does that, at the first installation and again after every update:
+
+```bash
+dotnet publish src/ToolTrace.Api -c Release -o publish
+cd publish
+
+# In the environment of the server: ConnectionStrings__ToolTraceDb and Jwt__SigningKey
+dotnet ToolTrace.Api.dll setup --admin-email you@company.example
+dotnet ToolTrace.Api.dll --urls http://localhost:5080
+```
+
+`setup` updates the database and prints a start password for the first administrator, who replaces it at the first sign-in and creates the other accounts under **Users**. Make a backup before you run it for an update.
+
+Other computers must reach the application over HTTPS, for example through a reverse proxy (then also set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`). Over plain HTTP a browser only stays signed in on the server itself.
+
+If nobody can sign in as an administrator any more, `dotnet ToolTrace.Api.dll reset-password --email <address>` makes a new start password.
 
 ## Build and test
 
 ```bash
 dotnet build
-dotnet test      # 767 unit tests, no database needed
+dotnet test      # more than 850 unit tests, no database needed
 ```
 
-The 41 integration tests are skipped unless `TOOLTRACE_TEST_SQLSERVER` holds a connection string to a SQL Server. Each run creates a database of its own there and drops it at the end:
+The more than 50 integration tests are skipped unless `TOOLTRACE_TEST_SQLSERVER` holds a connection string to a SQL Server. Each run creates a database of its own there and drops it at the end:
 
 ```bash
 TOOLTRACE_TEST_SQLSERVER="<connection string>" dotnet test
