@@ -236,6 +236,7 @@ Content-Type: application/json
 { "reason": "Customer withdrew" }
 
 ### The audit log (FR-9.2, Admin; 403 for everyone else): filters entityType, entityId, userId, from, to
+### (from and to are days in the company's time zone, see Company:TimeZone; times in the answer are UTC)
 GET {{api}}/api/v1/audit?entityType=ProductionOrder&pageSize=5
 Authorization: Bearer {{admin.response.body.$.accessToken}}
 

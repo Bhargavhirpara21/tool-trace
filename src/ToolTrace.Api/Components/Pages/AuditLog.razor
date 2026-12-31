@@ -81,7 +81,7 @@ else if (Data.Page is { } page)
                 @foreach (AuditEntryResponse entry in page.Items)
                 {
                     <tr @key="entry.Id">
-                        <td class="nowrap">@Labels.Time(entry.TimestampUtc)</td>
+                        <td class="nowrap"><LocalTime Utc="entry.TimestampUtc" /></td>
                         <td>@Who(entry)</td>
                         <td class="nowrap">
                             @if (DetailPage(entry) is { } link)

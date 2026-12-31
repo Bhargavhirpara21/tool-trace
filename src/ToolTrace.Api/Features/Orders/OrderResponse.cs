@@ -15,7 +15,7 @@ namespace ToolTrace.Api.Features.Orders;
 /// <param name="Quantity">Pieces to produce; must be above 0 to release.</param>
 /// <param name="Priority">Scheduling priority.</param>
 /// <param name="DueDate">Calendar due date.</param>
-/// <param name="IsOverdue">Past its due date (UTC) while Released or InProgress (FR-5.4).</param>
+/// <param name="IsOverdue">Past its due date, by the company's calendar, while Released or InProgress (FR-5.4).</param>
 /// <param name="Status">State in the PRD §5.2 machine; changed only by the transition endpoints.</param>
 /// <param name="MachineId">The machine that runs the order, or null while none is chosen.</param>
 /// <param name="MachineNumber">That machine's business key, or null.</param>
@@ -44,7 +44,7 @@ public sealed record OrderResponse(
     /// Entity to DTO inside the SQL statement: the machine number is a join and <see cref="IsOverdue"/> a
     /// <c>CASE WHEN</c> of the same SELECT (the rule of <see cref="ProductionOrder.IsOverdue"/>).
     /// </summary>
-    /// <param name="today">The current day (UTC).</param>
+    /// <param name="today">The current day at the company.</param>
     public static Expression<Func<ProductionOrder, OrderResponse>> ProjectionAsOf(DateOnly today) => order => new OrderResponse(
         order.Id,
         order.OrderNumber,

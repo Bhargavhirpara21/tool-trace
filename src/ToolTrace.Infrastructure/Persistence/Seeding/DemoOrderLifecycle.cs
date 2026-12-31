@@ -108,5 +108,7 @@ internal static class DemoOrderLifecycle
                 return now;
             }
         }
+
+        public TimeZoneInfo TimeZone => TimeZoneInfo.Utc;
     }
 }

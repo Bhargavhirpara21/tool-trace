@@ -3,7 +3,7 @@
 @using Microsoft.Extensions.Diagnostics.HealthChecks
 @using ToolTrace.Api.Common.Health
 @inject HealthCheckService Health
-@inject TimeProvider Clock
+@inject IClock Clock
 
 <PageTitle>Status · ToolTrace</PageTitle>
 
@@ -33,7 +33,7 @@ else
             </tbody>
         </table>
     </section>
-    <p class="muted">Checked at @Labels.Time(Data.CheckedAtUtc).</p>
+    <p class="muted">Checked at <LocalTime Utc="Data.CheckedAtUtc" />. All times are in the time zone @Labels.Zone(Clock.TimeZone).</p>
 }
 
 <p>
@@ -71,7 +71,7 @@ else
             HealthReport report = await Health.CheckHealthAsync(check => check.Tags.Contains(HealthEndpoints.ReadyTag));
             Data = new StatusData(
                 report.Status.ToString(),
-                Clock.GetUtcNow().UtcDateTime,
+                Clock.UtcNow,
                 [.. report.Entries.Select(entry => new CheckResult(
                     entry.Key, entry.Value.Status.ToString(), (long)entry.Value.Duration.TotalMilliseconds))]);
         }

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using ToolTrace.Api.Commands;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
@@ -52,6 +51,14 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // 3. Build: freeze configuration and services into the host that owns Kestrel.
 WebApplication app = builder.Build();
 
+// Fail fast, before anything is written. ValidateOnStart would also catch a bad signing key, but only after migration
+// and seeding.
+if (!app.Services.HasValidSettings(app.Logger, forCommand: commandLine.Command is not null))
+{
+    await app.DisposeAsync();
+    return ExitCodes.CannotStart;
+}
+
 // A command does its work without starting Kestrel, then the process ends with an exit code (ExitCodes).
 if (commandLine.Command is { } command)
 {
@@ -60,20 +67,6 @@ if (commandLine.Command is { } command)
     // Disposing the host flushes the console logger, so its last lines are on screen before the process exits.
     await app.DisposeAsync();
     return exitCode;
-}
-
-// Fail fast, before migrating anything: the API cannot issue or validate a token without a valid signing key (NFR-1).
-// ValidateOnStart would also catch it, but only after migration and seeding. The commands above never need it.
-try
-{
-    _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
-}
-catch (OptionsValidationException exception)
-{
-    app.Logger.LogCritical("Invalid JWT configuration, the API will not start: {Failures}",
-        string.Join(" ", exception.Failures));
-    await app.DisposeAsync();
-    return ExitCodes.CannotStart;
 }
 
 // D-06 / ADR-006: in Development and Demo the app migrates its own database at startup.

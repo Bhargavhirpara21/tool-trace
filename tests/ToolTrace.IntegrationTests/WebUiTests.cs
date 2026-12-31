@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
+using ToolTrace.Domain.Auditing;
 using ToolTrace.Domain.Orders;
 using ToolTrace.Domain.Tools;
 using ToolTrace.Domain.Users;
@@ -262,6 +263,34 @@ public sealed partial class WebUiTests(SqlServerApp app)
             Assert.True(response.StatusCode == HttpStatusCode.OK, $"{path}: {(int)response.StatusCode}");
             Assert.True(html.Contains(expected, StringComparison.Ordinal), $"{path} does not show '{expected}'");
         }
+    }
+
+    [SqlServerFact]
+    public async Task Times_and_days_are_those_of_the_company()
+    {
+        // Half past eleven in the evening in UTC is half past one on the next day in Berlin, in summer.
+        string record = TestData.Number("R");
+        await app.QueryAsync(db =>
+        {
+            db.AuditEntries.Add(new AuditEntry
+            {
+                EntityType = nameof(Tool),
+                EntityId = record,
+                Action = AuditAction.Updated,
+                UserId = WellKnownUserIds.System,
+                TimestampUtc = new DateTime(2020, 6, 30, 23, 30, 0, DateTimeKind.Utc),
+            });
+            return db.SaveChangesAsync();
+        });
+        using HttpClient browser = Browser();
+        using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Admin.Email);
+
+        string thatDay = await browser.GetStringAsync(Relative($"/audit?entityId={record}&from=2020-07-01&to=2020-07-01"));
+        string theDayBefore = await browser.GetStringAsync(Relative($"/audit?entityId={record}&to=2020-06-30"));
+
+        Assert.Contains("title=\"2020-06-30 23:30 UTC\">2020-07-01 01:30</time>", thatDay, StringComparison.Ordinal);
+        Assert.Contains("No entry matches.", theDayBefore, StringComparison.Ordinal);
+        Assert.Contains("time zone Europe/Berlin", await browser.GetStringAsync(Relative("/status")), StringComparison.Ordinal);
     }
 
     [SqlServerFact]

@@ -83,7 +83,7 @@ public sealed class QueryDepthTests(SqlServerApp app)
     public async Task Overdue_orders_are_found_by_the_database()
     {
         using HttpClient client = await app.AsOperatorAsync();
-        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        DateOnly today = app.Today;
 
         PagedResult<OrderResponse> overdue = await ListAsync<OrderResponse>(client, "/api/v1/orders?overdueOnly=true&pageSize=100");
         PagedResult<OrderResponse> byOverdue = await ListAsync<OrderResponse>(client, "/api/v1/orders?sort=-isOverdue&pageSize=1");
@@ -161,7 +161,7 @@ public sealed class QueryDepthTests(SqlServerApp app)
         using HttpClient supervisor = await app.AsSupervisorAsync();
         using HttpClient admin = await app.AsAdminAsync();
         ToolResponse tool = await supervisor.CreateToolAsync();
-        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        DateOnly today = app.Today;
         string path = $"/api/v1/audit?entityType=Tool&entityId={tool.Id}&from={today.AddDays(-1):yyyy-MM-dd}" +
             $"&to={today.AddDays(1):yyyy-MM-dd}";
 

@@ -5,6 +5,7 @@
 @using ToolTrace.Infrastructure.Auditing
 @inject UiDispatcher Dispatcher
 @inject ToastService Notify
+@inject IClock Clock
 
 <PageTitle>@(Data?.User?.Email ?? "Account") · ToolTrace</PageTitle>
 
@@ -146,11 +147,11 @@ else
 
     private bool Blocked => _busy || !RendererInfo.IsInteractive;
 
-    private static string Summary(UserResponse user) => string.Join(" · ", new[]
+    private string Summary(UserResponse user) => string.Join(" · ", new[]
     {
         user.Role ?? "No role",
-        user.DeactivatedAtUtc is { } since ? $"deactivated since {Labels.Time(since)}" : null,
-        user.LockedUntilUtc is { } until ? $"locked after wrong passwords until {Labels.Time(until.UtcDateTime)}" : null,
+        user.DeactivatedAtUtc is { } since ? $"deactivated since {Labels.Time(since, Clock.TimeZone)}" : null,
+        user.LockedUntilUtc is { } until ? $"locked after wrong passwords until {Labels.Time(until.UtcDateTime, Clock.TimeZone)}" : null,
         user.MustChangePassword ? "the start password is not replaced yet" : null,
     }.Where(part => part is not null));
 

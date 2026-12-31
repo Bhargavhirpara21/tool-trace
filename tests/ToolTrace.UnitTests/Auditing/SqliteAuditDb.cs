@@ -123,6 +123,8 @@ public sealed class SqliteAuditDb : IAsyncDisposable
     private sealed class PinnedClock(DateTime utcNow) : IClock
     {
         public DateTime UtcNow { get; } = utcNow;
+
+        public TimeZoneInfo TimeZone => TimeZoneInfo.Utc;
     }
 }
 

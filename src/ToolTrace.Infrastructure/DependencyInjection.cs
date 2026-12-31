@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Auditing;
@@ -83,7 +84,9 @@ public static class DependencyInjection
         // ToolTraceUserManager stamps lockout ends with it (tests can substitute a fixed clock).
         services.TryAddSingleton(TimeProvider.System);
 
-        // The domain's clock (order transitions stamp StatusChangedAtUtc); it follows the TimeProvider above.
+        // The domain's clock: it follows the TimeProvider above, and knows in which time zone the company is.
+        services.AddOptions<CompanyOptions>().Bind(configuration.GetSection(CompanyOptions.SectionName));
+        services.AddSingleton<IValidateOptions<CompanyOptions>, CompanyOptionsValidator>();
         services.TryAddSingleton<IClock, SystemClock>();
 
         return services;
