@@ -11,7 +11,7 @@ public sealed record TransitionContext
     /// <summary>An empty context, for triggers without guards (finish, approve).</summary>
     public static readonly TransitionContext None = new();
 
-    /// <summary>Status of the order's machine; the start guard needs it (Running or Idle).</summary>
+    /// <summary>Status of the order's machine; the guard of start and reject needs it (Running or Idle).</summary>
     public MachineStatus? MachineStatus { get; init; }
 
     /// <summary>The rejection note (reject) or the cancellation reason (cancel).</summary>

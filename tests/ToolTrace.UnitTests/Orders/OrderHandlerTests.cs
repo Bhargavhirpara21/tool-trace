@@ -45,16 +45,33 @@ public sealed class OrderHandlerTests
         return await db.ProductionOrders.AsNoTracking().SingleAsync(o => o.Id == id);
     }
 
-    [Fact]
-    public async Task Start_passes_the_machines_status_to_the_guard()
+
+    [Theory]
+    [InlineData(OrderStatus.Released, OrderTrigger.Start, RoleNames.Operator)]
+    [InlineData(OrderStatus.QualityCheck, OrderTrigger.Reject, RoleNames.Supervisor)]
+    public async Task Start_and_reject_pass_the_machines_status_to_the_guard(OrderStatus status, OrderTrigger trigger, string role)
     {
-        int id = await SeedOrderAsync(OrderStatus.Released, MachineStatus.Maintenance);
+        int id = await SeedOrderAsync(status, MachineStatus.Maintenance);
 
         DomainRuleViolationException violation = await Assert.ThrowsAsync<DomainRuleViolationException>(
-            () => FireAsync(id, OrderTrigger.Start, RoleNames.Operator));
+            () => FireAsync(id, trigger, role, "Burr on edge B"));
 
         Assert.Equal(OrderRules.MachineNotReady, violation.Rule);
-        Assert.Equal(OrderStatus.Released, (await ReloadAsync(id)).Status);
+        Assert.Equal(status, (await ReloadAsync(id)).Status);
+    }
+
+    /// <summary>The guard has seen an idle machine, and before the order is saved it is in maintenance.</summary>
+    [Theory]
+    [InlineData(OrderStatus.Released, OrderTrigger.Start)]
+    [InlineData(OrderStatus.QualityCheck, OrderTrigger.Reject)]
+    public async Task Start_and_reject_fail_when_the_machine_goes_into_maintenance_at_the_same_moment(
+        OrderStatus status, OrderTrigger trigger)
+    {
+        int id = await SeedOrderAsync(status, MachineStatus.Idle);
+        _db.BeforeNextSave(async other => (await other.Machines.SingleAsync()).Status = MachineStatus.Maintenance);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+            () => FireAsync(id, trigger, RoleNames.Supervisor, "Burr on edge B"));
     }
 
     [Fact]
@@ -69,6 +86,18 @@ public sealed class OrderHandlerTests
         ProductionOrder saved = await ReloadAsync(id);
         Assert.Equal(OrderStatus.InProgress, saved.Status);
         Assert.Equal(FixedClock.Instant, saved.StatusChangedAtUtc);
+    }
+
+    [Fact]
+    public async Task Reject_on_an_idle_machine_saves_the_new_state_and_the_note()
+    {
+        int id = await SeedOrderAsync(OrderStatus.QualityCheck, MachineStatus.Idle);
+
+        OrderResponse? response = await FireAsync(id, OrderTrigger.Reject, RoleNames.Supervisor, "Burr on edge B");
+
+        Assert.Equal((OrderStatus.InProgress, "Burr on edge B"), (response!.Status, response.RejectionNote));
+        ProductionOrder saved = await ReloadAsync(id);
+        Assert.Equal((OrderStatus.InProgress, "Burr on edge B"), (saved.Status, saved.RejectionNote));
     }
 
     [Fact]

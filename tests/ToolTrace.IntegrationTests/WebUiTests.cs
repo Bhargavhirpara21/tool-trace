@@ -214,6 +214,9 @@ public sealed partial class WebUiTests(SqlServerApp app)
         int machineId = await app.QueryAsync(db => db.Machines.Where(m => m.MachineNumber == "M-01").Select(m => m.Id).SingleAsync());
         int draftId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.Status == OrderStatus.Draft).Select(o => o.Id).FirstAsync());
         int completedId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.Status == OrderStatus.Completed).Select(o => o.Id).FirstAsync());
+
+        // In quality check, and its machine is in maintenance.
+        int waitingId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.OrderNumber == "PO-2026-0008").Select(o => o.Id).SingleAsync());
         using HttpClient browser = Browser();
         using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Admin.Email);
 
@@ -241,6 +244,7 @@ public sealed partial class WebUiTests(SqlServerApp app)
             ($"/orders/list?machine={machineId}&status=Draft&priority=Low&q=nothing", "No order matches."),
             ("/orders/new", "Create draft"),
             ($"/orders/{draftId}", "Next step"),
+            ($"/orders/{waitingId}", "Reject needs the machine to be Running or Idle (it is Maintenance)."),
             ($"/orders/{completedId}", "Nothing more happens to it"),
             ("/orders/999999", "Order not found"),
             ($"/orders/{draftId}/edit", "Needed to release the order"),

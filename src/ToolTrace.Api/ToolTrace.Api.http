@@ -217,7 +217,8 @@ Authorization: Bearer {{login.response.body.$.accessToken}}
 POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/finish
 Authorization: Bearer {{login.response.body.$.accessToken}}
 
-### Reject back to InProgress (Supervisor): the note is required (400 without)
+### Reject back to InProgress (Supervisor): the note is required (400 without); 409 Order.MachineNotReady while the
+### machine is in Maintenance
 POST {{api}}/api/v1/orders/{{newOrder.response.body.$.id}}/reject
 Authorization: Bearer {{supervisor.response.body.$.accessToken}}
 Content-Type: application/json

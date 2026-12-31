@@ -87,4 +87,19 @@ public class AvailableTransitionsTests
 
         Assert.Equal("the machine to be Running or Idle (it is Maintenance)", start.BlockedBecause);
     }
+
+    /// <summary>Good parts stay good, whatever has happened to the machine since.</summary>
+    [Fact]
+    public void An_order_in_quality_check_waits_for_its_machine_only_when_it_has_to_go_back_to_it()
+    {
+        IReadOnlyList<AvailableTransition> offered = OrderFactory.InState(OrderStatus.QualityCheck)
+            .AvailableTransitions(OrderFactory.Supervisor, MachineStatus.Maintenance);
+
+        Assert.Equal(
+        [
+            (OrderTrigger.Approve, null),
+            (OrderTrigger.Reject, "the machine to be Running or Idle (it is Maintenance)"),
+            (OrderTrigger.Cancel, null),
+        ], offered.Select(move => (move.Trigger, move.BlockedBecause)));
+    }
 }

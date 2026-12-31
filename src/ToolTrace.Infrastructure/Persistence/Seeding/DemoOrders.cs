@@ -6,7 +6,7 @@ namespace ToolTrace.Infrastructure.Persistence.Seeding;
 /// <summary>
 /// The 20 demo production orders, spread across every <see cref="OrderStatus"/>. Every order starts as a Draft and
 /// is driven through the real state machine (<see cref="DemoOrderLifecycle"/>): releases need a machine and a
-/// quantity, starts need a Running or Idle machine, rejects and cancels carry their note and reason. The one
+/// quantity, starts and rejects need a Running or Idle machine, rejects and cancels carry their note and reason. The one
 /// exception is PO-2026-0008 (see <see cref="DirectlyAssigned"/>). PO-2026-0001 gets Id 1 on a fresh database.
 /// </summary>
 internal static class DemoOrders
