@@ -4,7 +4,7 @@
 
 **Stack:** C# · .NET 10 · ASP.NET Core Minimal APIs · Blazor · EF Core 10 · SQL Server
 
-> 🚧 **In development.** ToolTrace runs locally. Docker, the CI/CD pipeline and the Azure deployment are planned and not built yet, so there is no live demo. This README becomes the project's landing page at the end of Phase 2 (live demo URL, credentials, architecture diagram, stack table, CI badge). Until then, everything lives in [`docs/`](docs/README.md).
+> 🚧 **In development.** ToolTrace runs locally. Docker, the CI/CD pipeline and the Azure deployment are planned and not built yet, so there is no live demo.
 
 ## What works today
 
@@ -31,7 +31,11 @@ The first start creates the database and fills it with demo data. Open http://lo
 | `supervisor@tooltrace.demo` | `Demo123!` | Also create and edit records (API), change status, delete tools, release, approve, reject and cancel orders |
 | `admin@tooltrace.demo` | `Demo123!` (Development only) | Also read the audit log, delete machines and delete unused tools for good |
 
-The connection string example for SQL Server in Docker is in [docs/as-built.md §2](docs/as-built.md#2-running-the-api-locally).
+For SQL Server running locally in Docker, the connection string looks like this:
+
+```text
+Server=localhost,1433;Database=ToolTrace;User Id=sa;Password=<your SA password>;Encrypt=True;TrustServerCertificate=True
+```
 
 ## Build and test
 
@@ -48,12 +52,6 @@ TOOLTRACE_TEST_SQLSERVER="<connection string>" dotnet test
 
 In PowerShell, set `$env:TOOLTRACE_TEST_SQLSERVER` first.
 
-## Where to start
+## License
 
-| If you want… | Go to |
-|---|---|
-| The full requirements — scope, domain model, gates, risks, budget | [docs/ToolTrace_PRD.md](docs/ToolTrace_PRD.md) |
-| How the project is built, phase by phase | [docs/README.md](docs/README.md) → [docs/phases/](docs/phases/) |
-| What's done and what's next | [docs/progress.md](docs/progress.md) |
-| What the code looks like today | [docs/as-built.md](docs/as-built.md) |
-| Why things were built this way | [docs/adr/](docs/adr/README.md) |
+MIT, see [LICENSE](LICENSE).
