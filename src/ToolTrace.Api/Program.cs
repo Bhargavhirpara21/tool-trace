@@ -1,3 +1,4 @@
+using System.Data.Common;
 using ToolTrace.Api.Commands;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
@@ -94,20 +95,37 @@ return ExitCodes.Done;
 
 static async Task<int> RunCommandAsync(WebApplication app, Command command)
 {
-    switch (command)
+    try
     {
-        case SetupCommand setup:
-            return await app.Services.SetUpAsync(setup, Console.Out, Console.Error, app.Logger);
+        switch (command)
+        {
+            case SetupCommand setup:
+                return await app.Services.SetUpAsync(setup, Console.Out, Console.Error, app.Logger);
 
-        case ResetPasswordCommand reset:
-            return await app.Services.ResetPasswordAsync(reset, Console.Out, Console.Error);
+            case ResetPasswordCommand reset:
+                return await app.Services.ResetPasswordAsync(reset, Console.Out, Console.Error);
 
-        case SeedCommand seed:
-            await app.Services.MigrateDatabaseAsync(app.Logger);
-            await app.Services.SeedDatabaseAsync(seed.Dataset, app.Logger);
-            return ExitCodes.Done;
+            case SeedCommand seed:
+                await app.Services.MigrateDatabaseAsync(app.Logger);
+                await app.Services.SeedDatabaseAsync(seed.Dataset, app.Logger);
+                return ExitCodes.Done;
 
-        default:
-            throw new InvalidOperationException($"No task for the command {command.GetType().Name}.");
+            default:
+                throw new InvalidOperationException($"No task for the command {command.GetType().Name}.");
+        }
+    }
+    catch (Exception exception) when (FindDatabaseFailure(exception) is { } failure)
+    {
+        // Whoever typed the command needs the reason, not the place in the source code.
+        await Console.Error.WriteLineAsync($"The database does not answer, or it refuses: {failure.Message}");
+        return ExitCodes.NotDone;
     }
 }
+
+// EF Core wraps the failure when it has given up trying again.
+static DbException? FindDatabaseFailure(Exception? exception) => exception switch
+{
+    null => null,
+    DbException failure => failure,
+    _ => FindDatabaseFailure(exception.InnerException),
+};

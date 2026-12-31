@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -12,25 +13,24 @@ namespace ToolTrace.Infrastructure.Persistence;
 /// </summary>
 public static class DatabaseMigrator
 {
-    private const int MaxAttempts = 10;
+    /// <summary>SQL Server's number for "Cannot open database", which is also what it says about one that does not exist.</summary>
+    private const int CannotOpenDatabase = 4060;
+
+    /// <summary>A database container takes its first login a while after the application beside it has started.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
+
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
     public static async Task MigrateDatabaseAsync(this IServiceProvider services, ILogger logger, CancellationToken cancellationToken = default)
     {
-        for (int attempt = 1; ; attempt++)
+        Stopwatch waiting = Stopwatch.StartNew();
+        while (true)
         {
             try
             {
                 await using AsyncServiceScope scope = services.CreateAsyncScope();
                 ToolTraceDbContext db = scope.ServiceProvider.GetRequiredService<ToolTraceDbContext>();
-
-                if (string.IsNullOrWhiteSpace(db.Database.GetConnectionString()))
-                {
-                    throw new InvalidOperationException(
-                        $"ConnectionStrings:{DependencyInjection.ConnectionStringName} is not configured. Locally, set it with " +
-                        $"`dotnet user-secrets set \"ConnectionStrings:{DependencyInjection.ConnectionStringName}\" \"<connection string>\" " +
-                        "--project src/ToolTrace.Api`; in containers, set the ConnectionStrings__ToolTraceDb environment variable.");
-                }
+                await db.CheckConnectionAsync(cancellationToken);
 
                 List<string> pending = [.. await db.Database.GetPendingMigrationsAsync(cancellationToken)];
                 if (pending.Count == 0)
@@ -43,12 +43,41 @@ public static class DatabaseMigrator
                 logger.LogInformation("Applied {Count} migration(s): {Migrations}", pending.Count, string.Join(", ", pending));
                 return;
             }
-            catch (Exception ex) when (attempt < MaxAttempts && IsTransient(ex))
+            catch (Exception ex) when (waiting.Elapsed < Patience && IsTransient(ex))
             {
-                // The database container is usually a few seconds behind the app on a cold `docker compose up`.
-                logger.LogWarning("Database not reachable yet (attempt {Attempt}/{Max}): {Reason}. Retrying in {Delay}s",
-                    attempt, MaxAttempts, ex.Message, RetryDelay.TotalSeconds);
+                logger.LogWarning("Database not ready yet, trying for {Seconds:0} more seconds: {Reason}",
+                    (Patience - waiting.Elapsed).TotalSeconds, ex.Message);
                 await Task.Delay(RetryDelay, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Connects, and fails with the reason when that is not possible. EF Core connects by itself, but when it looks for a
+    /// database and the login is refused, it tries again for a whole minute before it says so. A database that does not
+    /// exist yet is no failure.
+    /// </summary>
+    public static Task CheckConnectionAsync(this ToolTraceDbContext db, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        // One honest attempt: the pool would repeat an earlier failure for some seconds instead of asking the server, and
+        // the client would wait ten seconds before it asks a second time for a database that does not exist.
+        SqlConnectionStringBuilder settings = new(db.Database.GetConnectionString()) { Pooling = false, ConnectRetryCount = 0 };
+
+        // The strategy of every query: it waits for what passes by itself, such as a paused database that wakes up.
+        return db.Database.CreateExecutionStrategy().ExecuteAsync(OpenAsync, cancellationToken);
+
+        async Task OpenAsync(CancellationToken cancellation)
+        {
+            await using SqlConnection connection = new(settings.ConnectionString);
+            try
+            {
+                await connection.OpenAsync(cancellation);
+            }
+            catch (SqlException exception) when (exception.Number == CannotOpenDatabase)
+            {
+                // The first migration creates it.
             }
         }
     }

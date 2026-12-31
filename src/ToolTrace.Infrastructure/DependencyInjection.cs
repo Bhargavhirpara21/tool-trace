@@ -25,8 +25,10 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // Deliberately not validated here: `dotnet ef migrations add` builds the host without any secrets.
-        // A missing connection string fails loudly at startup instead (see DatabaseMigrator).
+        // A missing or mistyped connection string stops the start instead (DatabaseOptionsValidator).
         string? connectionString = configuration.GetConnectionString(ConnectionStringName);
+        services.AddOptions<DatabaseOptions>().Configure(options => options.ConnectionString = connectionString);
+        services.AddSingleton<IValidateOptions<DatabaseOptions>, DatabaseOptionsValidator>();
 
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<IdentitySeeder>();

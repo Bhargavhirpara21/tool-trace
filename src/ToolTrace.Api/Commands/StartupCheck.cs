@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Common.RateLimiting;
 using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
 using ToolTrace.Infrastructure;
@@ -25,12 +26,15 @@ public static partial class StartupCheck
     /// </param>
     public static bool HasValidSettings(this IServiceProvider services, ILogger logger, bool forCommand)
     {
-        bool isValid = IsValid<CompanyOptions>(services, logger);
+        bool isValid = IsValid<DatabaseOptions>(services, logger);
+        isValid &= IsValid<CompanyOptions>(services, logger);
         if (!forCommand)
         {
             // NFR-1: without a valid signing key the API can neither issue nor check a token.
             isValid &= IsValid<JwtOptions>(services, logger);
             isValid &= IsValid<KeyStorageOptions>(services, logger);
+            isValid &= IsValid<AccountOptions>(services, logger);
+            isValid &= IsValid<AuthRateLimitOptions>(services, logger);
         }
 
         return isValid;
@@ -49,6 +53,7 @@ public static partial class StartupCheck
         ToolTraceDbContext db = scope.ServiceProvider.GetRequiredService<ToolTraceDbContext>();
         try
         {
+            await db.CheckConnectionAsync(timeout.Token);
             string[] pending = [.. await db.Database.GetPendingMigrationsAsync(timeout.Token)];
             if (pending.Length > 0)
             {
@@ -63,7 +68,9 @@ public static partial class StartupCheck
         }
         catch (Exception exception)
         {
-            LogNotChecked(logger, exception.Message);
+            LogNotChecked(logger, exception is OperationCanceledException
+                ? $"no answer within {Patience.TotalSeconds:0} seconds"
+                : exception.Message);
         }
 
         return true;
@@ -80,8 +87,14 @@ public static partial class StartupCheck
         catch (OptionsValidationException exception)
         {
             LogInvalidSetting(logger, string.Join(" ", exception.Failures));
-            return false;
         }
+        catch (InvalidOperationException exception)
+        {
+            // A word where a number, or true or false, belongs. The message names the setting.
+            LogInvalidSetting(logger, exception.Message);
+        }
+
+        return false;
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The application does not start, because of a setting: {Failures}")]

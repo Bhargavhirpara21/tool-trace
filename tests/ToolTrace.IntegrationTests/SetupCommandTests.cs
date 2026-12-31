@@ -1,9 +1,14 @@
+using System.Diagnostics;
 using System.Reflection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ToolTrace.Api.Commands;
 using ToolTrace.Domain.Users;
+using ToolTrace.Infrastructure;
 using ToolTrace.Infrastructure.Identity;
 using ToolTrace.Infrastructure.Persistence;
 
@@ -55,6 +60,37 @@ public sealed class SetupCommandTests
     }
 
     [SqlServerFact]
+    public async Task A_command_that_the_database_refuses_ends_with_a_sentence()
+    {
+        (int exitCode, _, string errors) =
+            await RunAsync(WrongLogin, "reset-password", "--environment", "Production", "--email", "max@firma.example");
+
+        Assert.Equal(ExitCodes.NotDone, exitCode);
+        Assert.Contains("The database does not answer, or it refuses: ", errors, StringComparison.Ordinal);
+        Assert.Contains("nobody", errors, StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", errors, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_refused_login_is_named_at_once_when_the_application_starts()
+    {
+        // EF Core alone would try for a minute, and the check would give up before it hears the reason.
+        await using ServiceProvider services = new ServiceCollection()
+            .AddLogging()
+            .AddInfrastructure(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:ToolTraceDb"] = WrongLogin })
+                .Build())
+            .BuildServiceProvider();
+        LogMessages log = new();
+        Stopwatch watch = Stopwatch.StartNew();
+
+        Assert.True(await services.IsDatabaseReadyAsync(log)); // it may be a server that is only just starting
+
+        Assert.Contains("nobody", Assert.Single(log.Messages), StringComparison.Ordinal);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"It took {watch.Elapsed}.");
+    }
+
+    [SqlServerFact]
     public async Task The_application_does_not_start_on_a_database_that_setup_has_not_updated()
     {
         await using EmptyDatabase database = new();
@@ -70,17 +106,29 @@ public sealed class SetupCommandTests
         }
     }
 
+    /// <summary>The test server, with an account that it does not know.</summary>
+    private static string WrongLogin => new SqlConnectionStringBuilder(SqlServerFactAttribute.Server!)
+    {
+        InitialCatalog = "ToolTrace",
+        IntegratedSecurity = false,
+        UserID = "nobody",
+        Password = "wrong",
+    }.ConnectionString;
+
     /// <summary>
     /// Runs the executable's entry point in this process. The connection string and the console belong to the whole
     /// process; the tests of this collection run one after the other.
     /// </summary>
-    private static async Task<(int ExitCode, string Output, string Errors)> RunAsync(EmptyDatabase database, params string[] args)
+    private static Task<(int ExitCode, string Output, string Errors)> RunAsync(EmptyDatabase database, params string[] args) =>
+        RunAsync(database.ConnectionString, args);
+
+    private static async Task<(int ExitCode, string Output, string Errors)> RunAsync(string connectionString, params string[] args)
     {
         MethodInfo entryPoint = typeof(CommandLine).Assembly.EntryPoint!;
         (TextWriter originalOutput, TextWriter originalErrors) = (Console.Out, Console.Error);
         using StringWriter output = new();
         using StringWriter errors = new();
-        Environment.SetEnvironmentVariable(ConnectionVariable, database.ConnectionString);
+        Environment.SetEnvironmentVariable(ConnectionVariable, connectionString);
         Console.SetOut(output);
         Console.SetError(errors);
         try
@@ -94,6 +142,19 @@ public sealed class SetupCommandTests
             Console.SetError(originalErrors);
             Environment.SetEnvironmentVariable(ConnectionVariable, null);
         }
+    }
+
+    private sealed class LogMessages : ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
 
     /// <summary>The name of a database that does not exist yet; dropped at the end if the command created it.</summary>

@@ -32,6 +32,7 @@ public sealed class StartupSettingsTests
     {
         Assert.False(Check(forCommand: false, new()
         {
+            ["ConnectionStrings:ToolTraceDb"] = null,
             ["Jwt:SigningKey"] = null,
             ["Company:TimeZone"] = "Europe/Berlim",
             ["DataProtection:KeysFolder"] = "keys",
@@ -39,9 +40,31 @@ public sealed class StartupSettingsTests
 
         Assert.All(_logs.Entries, entry => Assert.Equal((LogLevel.Critical, null), (entry.Level, entry.Exception)));
         Assert.Collection(_logs.Entries,
+            entry => Assert.Contains("ConnectionStrings:ToolTraceDb", entry.Text, StringComparison.Ordinal),
             entry => Assert.Contains("Company:TimeZone", entry.Text, StringComparison.Ordinal),
             entry => Assert.Contains("Jwt:SigningKey", entry.Text, StringComparison.Ordinal),
             entry => Assert.Contains("DataProtection:KeysFolder", entry.Text, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Accounts:SelfRegistration", "ja")]
+    [InlineData("Jwt:AccessTokenMinutes", "fifteen")]
+    [InlineData("RateLimiting:Auth:TokenLimit", "many")]
+    public void A_value_of_the_wrong_kind_is_named_with_its_setting(string setting, string value)
+    {
+        Assert.False(Check(forCommand: false, new() { [setting] = value }));
+
+        string message = Assert.Single(_logs.Entries).Text;
+        Assert.Contains(setting, message, StringComparison.Ordinal);
+        Assert.Contains($"'{value}'", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_number_that_would_lock_everybody_out_is_refused()
+    {
+        Assert.False(Check(forCommand: false, new() { ["RateLimiting:Auth:TokenLimit"] = "0" }));
+
+        Assert.Contains("RateLimiting:Auth", Assert.Single(_logs.Entries).Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,6 +75,7 @@ public sealed class StartupSettingsTests
 
     [Theory]
     [InlineData("Company:TimeZone", "Europe/Berlim")]
+    [InlineData("ConnectionStrings:ToolTraceDb", "Databse=ToolTrace")]
     public void A_command_does_not_run_without_the_settings_it_needs(string setting, string value) =>
         Assert.False(Check(forCommand: true, new() { [setting] = value }));
 
@@ -61,6 +85,7 @@ public sealed class StartupSettingsTests
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["ConnectionStrings:ToolTraceDb"] = "Server=unused;Database=unused",
                 ["Jwt:Issuer"] = PipelineTestApp.Jwt.Issuer,
                 ["Jwt:Audience"] = PipelineTestApp.Jwt.Audience,
                 ["Jwt:SigningKey"] = PipelineTestApp.Jwt.SigningKey,
