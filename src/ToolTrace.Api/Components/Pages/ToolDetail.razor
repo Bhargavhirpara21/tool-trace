@@ -53,6 +53,10 @@ else
                 <dd>@tool.StorageBin</dd>
                 <dt>Wear</dt>
                 <dd><WearMeter Wear="tool.CurrentWear" Limit="tool.MaxWearLimit" /></dd>
+                <dt>Manufacturer</dt>
+                <dd>@(tool.Manufacturer ?? "Not noted")</dd>
+                <dt>Article number</dt>
+                <dd>@(tool.ArticleNumber ?? "Not noted")</dd>
             </dl>
         </section>
 

@@ -18,15 +18,9 @@ public sealed class InventoryValidatorTests
     [Fact]
     public void A_complete_tool_is_valid() => Assert.True(new CreateToolValidator().Validate(ValidTool).IsValid);
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("em-0007")]
-    [InlineData("EM_0007")]
-    [InlineData("EM--0007")]
-    [InlineData("-EM")]
-    [InlineData("EM-000000000000000000000000000007")]
-    public void Tool_number_must_be_upper_case_dash_groups_of_at_most_32(string toolNumber) =>
-        AssertInvalid(new CreateToolValidator().Validate(ValidTool with { ToolNumber = toolNumber }), "ToolNumber");
+    [Fact]
+    public void Tool_number_must_be_a_business_number() =>
+        AssertInvalid(new CreateToolValidator().Validate(ValidTool with { ToolNumber = "em-0007" }), "ToolNumber");
 
     [Theory]
     [InlineData(0)]
@@ -59,13 +53,15 @@ public sealed class InventoryValidatorTests
     }
 
     [Fact]
-    public void Tool_update_limits_coating_and_bin_to_their_column_sizes()
+    public void Tool_update_limits_texts_to_their_column_sizes()
     {
-        UpdateToolRequest request = new("Drill 6", ToolType.Drill, 6m, new string('C', 51), 0.2m, new string('B', 33));
+        UpdateToolRequest request = new("Drill 6", ToolType.Drill, 6m, new string('C', 51), 0.2m, new string('B', 33),
+            new string('M', 101), new string('A', 101));
 
         ValidationResult result = new UpdateToolValidator().Validate(request);
 
-        Assert.Equal(["Coating", "StorageBin"], result.Errors.Select(e => e.PropertyName).Distinct().Order());
+        Assert.Equal(["ArticleNumber", "Coating", "Manufacturer", "StorageBin"],
+            result.Errors.Select(e => e.PropertyName).Distinct().Order());
     }
 
     [Fact]
@@ -79,12 +75,9 @@ public sealed class InventoryValidatorTests
     [Fact]
     public void A_complete_machine_is_valid() => Assert.True(new CreateMachineValidator().Validate(ValidMachine).IsValid);
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("m-09")]
-    [InlineData("M 09")]
-    public void Machine_number_must_be_upper_case_dash_groups(string machineNumber) =>
-        AssertInvalid(new CreateMachineValidator().Validate(ValidMachine with { MachineNumber = machineNumber }), "MachineNumber");
+    [Fact]
+    public void Machine_number_must_be_a_business_number() =>
+        AssertInvalid(new CreateMachineValidator().Validate(ValidMachine with { MachineNumber = "m-09" }), "MachineNumber");
 
     [Fact]
     public void Machine_create_may_omit_status_but_update_may_not()

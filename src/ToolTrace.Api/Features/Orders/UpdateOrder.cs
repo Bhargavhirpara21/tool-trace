@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Errors;
@@ -60,10 +61,7 @@ public sealed class UpdateOrderValidator : AbstractValidator<UpdateOrderRequest>
     public UpdateOrderValidator()
     {
         RuleFor(request => request.OrderNumber)
-            .NotEmpty()
-            .MaximumLength(32)
-            .Matches("^[A-Z0-9]+(-[A-Z0-9]+)*$")
-            .WithMessage("OrderNumber must be upper-case letters and digits in dash-separated groups, e.g. PO-2026-0021.")
+            .MustBeBusinessNumber("PO-2026-0021")
             .When(request => request.OrderNumber is not null);
         RuleFor(request => request.PartNumber).NotEmpty().MaximumLength(50).When(request => request.PartNumber is not null);
         RuleFor(request => request.Description).MaximumLength(1000);

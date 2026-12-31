@@ -503,6 +503,10 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ArticleNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Coating")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -524,6 +528,10 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<string>("Manufacturer")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal>("MaxWearLimit")
                         .HasPrecision(6, 3)
@@ -572,7 +580,7 @@ namespace ToolTrace.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear")
                         .HasFilter("[IsDeleted] = 0");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear"), new[] { "ToolNumber", "Name", "Type", "DiameterMm", "Coating", "MaxWearLimit", "StorageBin", "RowVersion" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "Status", "CurrentWear" }, "IX_Tools_Status_CurrentWear"), new[] { "ToolNumber", "Name", "Type", "DiameterMm", "Coating", "MaxWearLimit", "StorageBin", "Manufacturer", "ArticleNumber", "RowVersion" });
 
                     b.ToTable("Tools", null, t =>
                         {

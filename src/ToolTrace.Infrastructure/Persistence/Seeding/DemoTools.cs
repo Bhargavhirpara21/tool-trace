@@ -1,3 +1,4 @@
+using System.Globalization;
 using ToolTrace.Domain.Tools;
 
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
@@ -58,5 +59,9 @@ internal static class DemoTools
             CurrentWear = currentWear,
             Status = status,
             StorageBin = bin,
+
+            // Invented names: the demo says nothing about a real manufacturer. Catalogue number and size, as suppliers do.
+            Manufacturer = type == ToolType.Insert ? "Beispiel Hartmetall" : "Muster Werkzeuge",
+            ArticleNumber = string.Create(CultureInfo.InvariantCulture, $"{1010 + (int)type * 100} {diameterMm:0.0##}"),
         };
 }

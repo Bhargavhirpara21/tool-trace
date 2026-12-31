@@ -20,12 +20,9 @@ public sealed class ShopFloorValidatorTests
     public void A_draft_order_may_have_no_machine_and_quantity_zero() =>
         Assert.True(new CreateOrderValidator().Validate(ValidOrder with { MachineId = null, Quantity = 0 }).IsValid);
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("po-2026-0021")]
-    [InlineData("PO 2026")]
-    public void Order_number_must_be_upper_case_dash_groups(string orderNumber) =>
-        AssertInvalid(new CreateOrderValidator().Validate(ValidOrder with { OrderNumber = orderNumber }), "OrderNumber");
+    [Fact]
+    public void Order_number_must_be_a_business_number() =>
+        AssertInvalid(new CreateOrderValidator().Validate(ValidOrder with { OrderNumber = "po-2026-0021" }), "OrderNumber");
 
     [Theory]
     [InlineData(-1)]

@@ -21,13 +21,17 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="Coating">Surface coating; null for uncoated tools.</param>
 /// <param name="MaxWearLimit">Wear limit in mm, up to three decimals.</param>
 /// <param name="StorageBin">Home storage location.</param>
+/// <param name="Manufacturer">Who makes the tool; null when unknown.</param>
+/// <param name="ArticleNumber">The number to order the tool by, or to find it in the ERP system; null when unknown.</param>
 public sealed record UpdateToolRequest(
     string Name,
     ToolType? Type,
     decimal DiameterMm,
     string? Coating,
     decimal MaxWearLimit,
-    string StorageBin) : IToolDetails;
+    string StorageBin,
+    string? Manufacturer = null,
+    string? ArticleNumber = null) : IToolDetails;
 
 /// <summary>What the handler needs: which tool, its new description, and the version the caller has seen.</summary>
 public sealed record UpdateToolCommand(int Id, UpdateToolRequest Details, VersionPrecondition Precondition);

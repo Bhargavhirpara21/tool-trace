@@ -35,6 +35,15 @@ public class Tool : ISoftDeletable
     /// <summary>Home storage location, e.g. <c>A-01</c>.</summary>
     public required string StorageBin { get; set; }
 
+    /// <summary>Who makes the tool; null when nobody has noted it.</summary>
+    public string? Manufacturer { get; set; }
+
+    /// <summary>
+    /// The number to order the tool by again, and to find it in other systems: the manufacturer's, the supplier's or the
+    /// one in the ERP system. Not unique, because a company has several tools of the same article.
+    /// </summary>
+    public string? ArticleNumber { get; set; }
+
     /// <inheritdoc />
     public bool IsDeleted { get; private set; }
 
