@@ -102,6 +102,8 @@ public sealed class UiDispatcherTests
 
         UiResult<string> result = await Dispatcher(spy).SendAsync<Ping, string>(new("hello"));
 
+        // Only then does it help to read the record again, which is what a form offers.
+        Assert.Equal(failure is StaleResourceException or DbUpdateConcurrencyException, result.IsStale);
         Assert.False(result.Succeeded);
         Assert.Null(result.Value);
         Assert.Equal(message, result.Error);

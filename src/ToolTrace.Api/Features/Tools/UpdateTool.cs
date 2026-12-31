@@ -21,13 +21,17 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="Coating">Surface coating; null for uncoated tools.</param>
 /// <param name="MaxWearLimit">Wear limit in mm, up to three decimals.</param>
 /// <param name="StorageBin">Home storage location.</param>
+/// <param name="Manufacturer">Who makes the tool; null when unknown.</param>
+/// <param name="ArticleNumber">The number to order the tool by, or to find it in the ERP system; null when unknown.</param>
 public sealed record UpdateToolRequest(
     string Name,
     ToolType? Type,
     decimal DiameterMm,
     string? Coating,
     decimal MaxWearLimit,
-    string StorageBin) : IToolDetails;
+    string StorageBin,
+    string? Manufacturer = null,
+    string? ArticleNumber = null) : IToolDetails;
 
 /// <summary>What the handler needs: which tool, its new description, and the version the caller has seen.</summary>
 public sealed record UpdateToolCommand(int Id, UpdateToolRequest Details, VersionPrecondition Precondition);
@@ -38,8 +42,8 @@ public sealed class UpdateToolValidator : AbstractValidator<UpdateToolRequest>
 }
 
 /// <summary>
-/// Loads the tool, checks that the caller edits the current version, applies the new description and saves. Null when
-/// there is no such tool.
+/// Loads the tool, checks that the caller edits the current version, applies the new description and saves. A wear
+/// limit lowered to the measured wear or below makes the tool Worn (FR-2.4). Null when there is no such tool.
 /// </summary>
 public sealed class UpdateToolHandler(ToolTraceDbContext db) : IHandler<UpdateToolCommand, ToolResponse?>
 {
@@ -53,7 +57,15 @@ public sealed class UpdateToolHandler(ToolTraceDbContext db) : IHandler<UpdateTo
 
         // The save below also carries "AND RowVersion = <read>", so a write between here and there is refused too.
         request.Precondition.Require("tool", db.VersionOf(tool));
+        decimal limitBefore = tool.MaxWearLimit;
         request.Details.ApplyTo(tool);
+
+        // Only a lower limit: a tool that somebody has put back into service is not taken out by a new name for its bin.
+        if (tool.MaxWearLimit < limitBefore)
+        {
+            tool.FlagWhenWorn();
+        }
+
         await db.SaveChangesAsync(cancellationToken);
 
         bool hasActiveAssignment = await db.ToolAssignments

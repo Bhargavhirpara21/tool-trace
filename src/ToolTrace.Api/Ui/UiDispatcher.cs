@@ -14,7 +14,10 @@ using ToolTrace.Infrastructure.Identity;
 namespace ToolTrace.Api.Ui;
 
 /// <summary>What a page gets back from a use case: the response, or why it was refused, in words for the user.</summary>
-public sealed record UiResult<T>(T? Value, string? Error)
+/// <param name="Value">The response.</param>
+/// <param name="Error">Why it was refused.</param>
+/// <param name="IsStale">Refused because somebody else has saved since the page read the record: reading it again helps.</param>
+public sealed record UiResult<T>(T? Value, string? Error, bool IsStale = false)
 {
     public bool Succeeded => Error is null;
 }
@@ -86,11 +89,11 @@ public sealed partial class UiDispatcher(
         }
         catch (StaleResourceException stale)
         {
-            return new UiResult<TResponse>(default, stale.Message);
+            return new UiResult<TResponse>(default, stale.Message, IsStale: true);
         }
         catch (DbUpdateConcurrencyException)
         {
-            return new UiResult<TResponse>(default, Conflict);
+            return new UiResult<TResponse>(default, Conflict, IsStale: true);
         }
         catch (Exception exception)
         {

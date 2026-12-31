@@ -42,6 +42,44 @@ public sealed class QueryDepthTests(SqlServerApp app)
     }
 
     [SqlServerFact]
+    public async Task A_search_finds_orders_by_number_part_or_description_and_tools_by_their_article_number()
+    {
+        using HttpClient supervisor = await app.AsSupervisorAsync();
+        string word = TestData.Number("W");
+        List<int> wanted = [];
+        foreach ((string number, string part, string? description) in new[]
+        {
+            (word, "P-1", null),
+            (TestData.Number("PO"), $"{word}-7", null),
+            (TestData.Number("PO"), "P-1", $"Bracket for {word.ToLowerInvariant()}, two setups"),
+        })
+        {
+            wanted.Add((await supervisor.PostAsJsonAsync("/api/v1/orders",
+                    new { orderNumber = number, partNumber = part, description, quantity = 1, dueDate = "2027-03-01" })
+                .ReadAsync<OrderResponse>()).Id);
+        }
+
+        ToolResponse tool = await supervisor.PostAsJsonAsync("/api/v1/tools", new
+        {
+            toolNumber = TestData.Number("T"),
+            name = "Drill 8.5",
+            type = "Drill",
+            diameterMm = 8.5,
+            maxWearLimit = 0.25,
+            storageBin = "B-01",
+            manufacturer = " Muster Werkzeuge ",
+            articleNumber = $"{word} 8,5",
+        }).ReadAsync<ToolResponse>();
+
+        PagedResult<OrderResponse> orders = await ListAsync<OrderResponse>(supervisor, $"/api/v1/orders?q={word}");
+        PagedResult<ToolResponse> tools = await ListAsync<ToolResponse>(supervisor, $"/api/v1/tools?q={word}");
+
+        Assert.Equal(wanted.Order(), orders.Items.Select(order => order.Id).Order());
+        ToolResponse found = Assert.Single(tools.Items);
+        Assert.Equal((tool.Id, "Muster Werkzeuge", $"{word} 8,5"), (found.Id, found.Manufacturer, found.ArticleNumber));
+    }
+
+    [SqlServerFact]
     public async Task Overdue_orders_are_found_by_the_database()
     {
         using HttpClient client = await app.AsOperatorAsync();

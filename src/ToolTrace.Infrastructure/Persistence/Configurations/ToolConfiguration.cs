@@ -23,6 +23,8 @@ internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
         builder.Property(t => t.Name).HasMaxLength(200).IsRequired();
         builder.Property(t => t.Coating).HasMaxLength(50);
         builder.Property(t => t.StorageBin).HasMaxLength(32).IsRequired();
+        builder.Property(t => t.Manufacturer).HasMaxLength(100);
+        builder.Property(t => t.ArticleNumber).HasMaxLength(100);
 
         // Enums are stored as their names: 'EndMill' is readable in a query, 0 is not,
         // and reordering the enum can never silently corrupt existing rows.
@@ -69,6 +71,8 @@ internal sealed class ToolConfiguration : IEntityTypeConfiguration<Tool>
                 nameof(Tool.Coating),
                 nameof(Tool.MaxWearLimit),
                 nameof(Tool.StorageBin),
+                nameof(Tool.Manufacturer),
+                nameof(Tool.ArticleNumber),
                 RowVersions.PropertyName);
     }
 }

@@ -1,0 +1,115 @@
+@using System.Security.Claims
+@using ToolTrace.Api.Features.Orders
+@using ToolTrace.Domain.Users
+@inject UiDispatcher Dispatcher
+@inject ToastService Notify
+
+@* What the signed-in user may do with an order now: on its card on the board and on its own page. *@
+@if (_asking is { } trigger)
+{
+    <form class="stack" @onsubmit="() => FireAsync(trigger, _reason)" @onsubmit:preventDefault>
+        <label>
+            @(trigger == OrderTrigger.Reject ? "Rejection note" : "Cancellation reason")
+            <textarea rows="2" maxlength="@OrderLimits.MaxReasonLength" required @bind="_reason"></textarea>
+        </label>
+        <div class="actions">
+            <button type="submit" class="btn btn-small btn-danger" disabled="@Blocked">@Verb(trigger)</button>
+            <button type="button" class="btn btn-small" @onclick="() => _asking = null">Back</button>
+        </div>
+    </form>
+}
+else if (Moves.Count > 0)
+{
+    <div class="actions">
+        @foreach (AvailableTransition move in Moves)
+        {
+            <button @key="move.Trigger" type="button"
+                    class="btn btn-small @(move.NeedsReason ? "btn-danger" : "btn-primary")"
+                    disabled="@(Blocked || move.BlockedBecause is not null)"
+                    @onclick="() => ChooseAsync(move)">
+                @Verb(move.Trigger)
+            </button>
+        }
+    </div>
+    @foreach (AvailableTransition move in Moves.Where(move => move.BlockedBecause is not null))
+    {
+        <p class="hint">@Verb(move.Trigger) needs @move.BlockedBecause.</p>
+    }
+}
+
+@code {
+    private bool _busy;
+    private OrderTrigger? _asking;
+    private string? _reason;
+
+    [Parameter, EditorRequired]
+    public int OrderId { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<AvailableTransition> Moves { get; set; } = [];
+
+    /// <summary>The order has to be read again: it has moved, or somebody else has moved it.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback Changed { get; set; }
+
+    private bool Blocked => _busy || !RendererInfo.IsInteractive;
+
+    private static string Verb(OrderTrigger trigger) =>
+        trigger == OrderTrigger.Cancel ? "Cancel order" : trigger.ToString();
+
+    private Task ChooseAsync(AvailableTransition move)
+    {
+        if (!move.NeedsReason)
+        {
+            return FireAsync(move.Trigger, null);
+        }
+
+        (_asking, _reason) = (move.Trigger, null);
+        return Task.CompletedTask;
+    }
+
+    private async Task FireAsync(OrderTrigger trigger, string? reason)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            ClaimsPrincipal user = await Dispatcher.UserAsync();
+
+            // The same policy the endpoint of this trigger requires, read from the state machine's table.
+            string policy = OrderStateMachine.Transitions.First(t => t.Trigger == trigger)
+                .AllowedRoles.Contains(RoleNames.Operator)
+                    ? AuthPolicies.Operator
+                    : AuthPolicies.Supervisor;
+
+            // Reject and cancel have a request body, which is what gets validated.
+            object? body = trigger switch
+            {
+                OrderTrigger.Reject => new RejectOrderRequest(reason),
+                OrderTrigger.Cancel => new CancelOrderRequest(reason),
+                _ => null,
+            };
+
+            UiResult<OrderResponse?> result = await Dispatcher.SendAsync<TransitionOrderCommand, OrderResponse?>(
+                new(OrderId, trigger, user.GetRoles(), reason), policy, body);
+
+            string success = result.Value is { } order
+                ? $"{order.OrderNumber} is now {Labels.Of(order.Status).ToLowerInvariant()}."
+                : "";
+            if (Notify.Report(result, success))
+            {
+                _asking = null;
+            }
+
+            await Changed.InvokeAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
@@ -10,7 +11,7 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Machines;
 
 /// <summary>Request for <c>POST /api/v1/machines</c>.</summary>
-/// <param name="MachineNumber">Unique business key: upper-case letters and digits in dash-separated groups, e.g. <c>M-09</c>.</param>
+/// <param name="MachineNumber">Unique business key: capital letters and digits, with a single - _ . , / or space between them, e.g. <c>M-09</c>.</param>
 /// <param name="Name">Descriptive name.</param>
 /// <param name="Type">Kind of machine.</param>
 /// <param name="Status">Operational status; Idle when omitted.</param>
@@ -26,11 +27,7 @@ public sealed class CreateMachineValidator : AbstractValidator<CreateMachineRequ
 {
     public CreateMachineValidator()
     {
-        RuleFor(request => request.MachineNumber)
-            .NotEmpty()
-            .MaximumLength(32)
-            .Matches("^[A-Z0-9]+(-[A-Z0-9]+)*$")
-            .WithMessage("MachineNumber must be upper-case letters and digits in dash-separated groups, e.g. M-09.");
+        RuleFor(request => request.MachineNumber).MustBeBusinessNumber("M-09");
 
         this.AddMachineDetailsRules();
     }

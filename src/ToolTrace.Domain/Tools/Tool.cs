@@ -35,6 +35,15 @@ public class Tool : ISoftDeletable
     /// <summary>Home storage location, e.g. <c>A-01</c>.</summary>
     public required string StorageBin { get; set; }
 
+    /// <summary>Who makes the tool; null when nobody has noted it.</summary>
+    public string? Manufacturer { get; set; }
+
+    /// <summary>
+    /// The number to order the tool by again, and to find it in other systems: the manufacturer's, the supplier's or the
+    /// one in the ERP system. Not unique, because a company has several tools of the same article.
+    /// </summary>
+    public string? ArticleNumber { get; set; }
+
     /// <inheritdoc />
     public bool IsDeleted { get; private set; }
 
@@ -164,10 +173,7 @@ public class Tool : ISoftDeletable
         }
 
         CurrentWear = measuredWear;
-        if (MaxWearLimit > 0 && measuredWear >= MaxWearLimit)
-        {
-            ChangeStatus(ToolStatus.Worn, hasActiveAssignment: Status == ToolStatus.InUse);
-        }
+        FlagWhenWorn();
 
         return new InspectionRecord
         {
@@ -178,6 +184,19 @@ public class Tool : ISoftDeletable
             MeasuredByUserId = measuredByUserId,
             MeasuredAtUtc = measuredAtUtc,
         };
+    }
+
+    /// <summary>
+    /// FR-2.4: marks the tool Worn when its measured wear has reached <see cref="MaxWearLimit"/>, mounted or not. Called
+    /// after a measurement and after the limit was lowered. The way back into service is a person's decision, so nothing
+    /// here makes a Worn tool available again; a retired tool stays retired.
+    /// </summary>
+    public void FlagWhenWorn()
+    {
+        if (Status != ToolStatus.Retired && MaxWearLimit > 0 && CurrentWear >= MaxWearLimit)
+        {
+            ChangeStatus(ToolStatus.Worn, hasActiveAssignment: Status == ToolStatus.InUse);
+        }
     }
 
     /// <summary>

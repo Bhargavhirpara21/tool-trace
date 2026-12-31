@@ -1,0 +1,53 @@
+@page "/tools/new"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@inherits FormPage
+@using ToolTrace.Api.Components.Forms
+@using ToolTrace.Api.Features.Tools
+
+<PageTitle>New tool · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="tools">← All tools</a></p>
+
+<h1>New tool</h1>
+
+@if (Data?.Source is { } source)
+{
+    <p class="lead">Filled in like @source.ToolNumber. Give the new tool a number of its own.</p>
+}
+
+<form class="card stack form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <ToolFields Input="_input" IsNew />
+    <FormEnd Error="@Error" Busy="Busy" Submit="Add tool" Cancel="tools" />
+</form>
+
+@code {
+    private ToolInput _input = new();
+
+    public sealed record ToolCopyData(int? CopyId, ToolResponse? Source);
+
+    [PersistentState]
+    public ToolCopyData? Data { get; set; }
+
+    /// <summary>The tool to fill the form in like: a company has many tools of one article.</summary>
+    [SupplyParameterFromQuery(Name = "copy")]
+    private string? CopyQuery { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        int? copyId = QueryValues.Id(CopyQuery);
+        if (copyId is { } id && Data?.CopyId != id)
+        {
+            UiResult<ToolResponse?> found = await Dispatcher.SendAsync<GetToolByIdRequest, ToolResponse?>(new(id));
+            (Data, Error) = (new ToolCopyData(id, found.Value), found.Error);
+        }
+
+        if (Data?.Source is { } source)
+        {
+            _input = ToolInput.Of(source);
+        }
+    }
+
+    private Task SaveAsync() => SubmitAsync(
+        () => Dispatcher.SendAsync<CreateToolRequest, ToolResponse>(_input.ToCreateRequest(), AuthPolicies.Supervisor),
+        tool => ($"tools/{tool.Id}", $"Tool {tool.ToolNumber} added."));
+}

@@ -15,7 +15,7 @@ namespace ToolTrace.Api.Features.Tools;
 /// <param name="Sort">toolNumber (default), name, type, status, diameterMm, currentWear or storageBin; prefix '-' for descending.</param>
 /// <param name="Type">Only tools of this type.</param>
 /// <param name="Status">Only tools in this status.</param>
-/// <param name="Search">Only tools whose Name or ToolNumber contains this text (query parameter <c>q</c>).</param>
+/// <param name="Search">Only tools whose Name, ToolNumber or ArticleNumber contains this text (query parameter <c>q</c>).</param>
 public sealed record ListToolsRequest(
     [property: FromQuery(Name = "page")] int? Page,
     [property: FromQuery(Name = "pageSize")] int? PageSize,
@@ -59,7 +59,8 @@ public sealed class ListToolsHandler(ToolTraceDbContext db) : IHandler<ListTools
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             string search = request.Search.Trim();
-            tools = tools.Where(tool => tool.Name.Contains(search) || tool.ToolNumber.Contains(search));
+            tools = tools.Where(tool => tool.Name.Contains(search) || tool.ToolNumber.Contains(search)
+                || tool.ArticleNumber!.Contains(search));
         }
 
         return tools.ToPagedResultAsync(request, ToolSorts.Map, ToolResponse.Projection, cancellationToken);

@@ -17,6 +17,10 @@ public interface IToolDetails
     decimal MaxWearLimit { get; }
 
     string StorageBin { get; }
+
+    string? Manufacturer { get; }
+
+    string? ArticleNumber { get; }
 }
 
 public static class ToolDetailsRules
@@ -33,10 +37,12 @@ public static class ToolDetailsRules
     {
         validator.RuleFor(tool => tool.Name).NotEmpty().MaximumLength(200);
         validator.RuleFor(tool => tool.Type).NotNull().IsInEnum();
-        validator.RuleFor(tool => tool.DiameterMm).GreaterThan(0).LessThanOrEqualTo(MaxMillimetres).PrecisionScale(6, 3, true);
+        validator.RuleFor(tool => tool.DiameterMm).MustBeMillimetres().WithName("Diameter (mm)");
         validator.RuleFor(tool => tool.Coating).MaximumLength(50);
-        validator.RuleFor(tool => tool.MaxWearLimit).GreaterThan(0).LessThanOrEqualTo(MaxMillimetres).PrecisionScale(6, 3, true);
+        validator.RuleFor(tool => tool.MaxWearLimit).MustBeMillimetres().WithName("Wear limit (mm)");
         validator.RuleFor(tool => tool.StorageBin).NotEmpty().MaximumLength(32);
+        validator.RuleFor(tool => tool.Manufacturer).MaximumLength(100);
+        validator.RuleFor(tool => tool.ArticleNumber).MaximumLength(100);
     }
 
     /// <summary>Copies the editable fields onto the entity (the caller has validated them).</summary>
@@ -45,8 +51,15 @@ public static class ToolDetailsRules
         tool.Name = details.Name.Trim();
         tool.Type = details.Type!.Value;
         tool.DiameterMm = details.DiameterMm;
-        tool.Coating = string.IsNullOrWhiteSpace(details.Coating) ? null : details.Coating.Trim();
+        tool.Coating = Optional(details.Coating);
         tool.MaxWearLimit = details.MaxWearLimit;
         tool.StorageBin = details.StorageBin.Trim();
+        tool.Manufacturer = Optional(details.Manufacturer);
+        tool.ArticleNumber = Optional(details.ArticleNumber);
     }
+
+    private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static IRuleBuilderOptions<T, decimal> MustBeMillimetres<T>(this IRuleBuilder<T, decimal> rule) =>
+        rule.GreaterThan(0).LessThanOrEqualTo(MaxMillimetres).PrecisionScale(6, 3, ignoreTrailingZeros: true);
 }

@@ -1,3 +1,5 @@
+using System.Globalization;
+using FluentValidation.Results;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ToolTrace.Api.Common;
@@ -5,6 +7,7 @@ using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Api.Features.Machines;
 using ToolTrace.Api.Features.Tools;
 using ToolTrace.Domain.Common;
+using ToolTrace.Domain.Machines;
 using ToolTrace.Infrastructure;
 
 namespace ToolTrace.UnitTests.Api;
@@ -55,6 +58,26 @@ public sealed class ApiPlatformTests
             scope.ServiceProvider.GetRequiredService<IHandler<ListToolsRequest, PagedResult<ToolResponse>>>();
 
         Assert.IsType<ListToolsHandler>(handler);
+    }
+
+    [Fact]
+    public void Validation_messages_are_english_whatever_the_language_of_the_server()
+    {
+        new ServiceCollection().AddApiPlatform();
+        CultureInfo before = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("de-DE");
+
+            ValidationResult result = new UpdateMachineValidator().Validate(
+                new UpdateMachineRequest("", MachineType.Mill, MachineStatus.Idle, "Hall 1"));
+
+            Assert.Equal("'Name' must not be empty.", Assert.Single(result.Errors).ErrorMessage);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
     }
 
     [Theory]

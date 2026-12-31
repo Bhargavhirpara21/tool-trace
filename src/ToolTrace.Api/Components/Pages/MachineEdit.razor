@@ -1,0 +1,73 @@
+@page "/machines/{Id:int}/edit"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@inherits FormPage
+@using ToolTrace.Api.Common.Concurrency
+@using ToolTrace.Api.Components.Forms
+@using ToolTrace.Api.Features.Machines
+
+<PageTitle>Edit machine · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="machines/@Id">← Back to the machine</a></p>
+
+@if (Data is null)
+{
+    <h1>Edit machine</h1>
+    <p class="@(Error is null ? "muted" : "alert")">@(Error ?? "Loading…")</p>
+}
+else if (Data.Machine is not { } machine)
+{
+    <h1>Machine not found</h1>
+    <p>There is no machine with this id.</p>
+}
+else
+{
+    <h1>Edit @machine.MachineNumber</h1>
+
+    <form class="card stack form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <MachineFields Input="_input" />
+        <FormEnd Error="@Error" IsStale="IsStale" Reload="LoadAsync" Busy="Busy" Submit="Save" Cancel="@($"machines/{Id}")" />
+    </form>
+}
+
+@code {
+    private MachineInput _input = new();
+
+    public sealed record MachineEditData(int Id, MachineDetailResponse? Machine);
+
+    [PersistentState]
+    public MachineEditData? Data { get; set; }
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Data?.Id != Id)
+        {
+            await LoadAsync();
+        }
+        else if (Data.Machine is { } machine && _input.Name.Length == 0)
+        {
+            _input = MachineInput.Of(machine); // the prerendered answer
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        UiResult<MachineDetailResponse?> found =
+            await Dispatcher.SendAsync<GetMachineByIdRequest, MachineDetailResponse?>(new(Id));
+        (Data, Error, IsStale) = (found.Succeeded ? new MachineEditData(Id, found.Value) : null, found.Error, false);
+        _input = found.Value is { } machine ? MachineInput.Of(machine) : new();
+    }
+
+    // With the version this page read, so it cannot undo what somebody else has saved since.
+    private Task SaveAsync()
+    {
+        MachineDetailResponse before = Data!.Machine!;
+        UpdateMachineRequest details = _input.ToUpdateRequest(before.Status);
+        return SubmitAsync(
+            () => Dispatcher.SendAsync<UpdateMachineCommand, MachineResponse?>(
+                new(Id, details, VersionPrecondition.Of(before.Version)), AuthPolicies.Supervisor, details),
+            _ => ($"machines/{Id}", "Saved."));
+    }
+}

@@ -58,6 +58,9 @@ public static class ApiPlatform
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
         services.AddValidatorsFromAssembly(typeof(ApiPlatform).Assembly);
+
+        // Its messages would follow the language of the server's Windows, in the middle of an English answer.
+        ValidatorOptions.Global.LanguageManager.Enabled = false;
         services.AddHandlersFromAssembly(typeof(ApiPlatform).Assembly);
 
         services.AddVersionedApi();

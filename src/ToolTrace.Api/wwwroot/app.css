@@ -187,6 +187,10 @@ h2 {
     margin: 0;
 }
 
+.title-row + .filters, .title-row + .board, .title-row + .muted, .title-row + .alert {
+    margin-top: 1rem;
+}
+
 .title-link {
     margin-left: auto;
     font-size: .9rem;
@@ -269,6 +273,12 @@ a.sort {
     color: inherit;
 }
 
+.table-end {
+    margin: 0;
+    padding: .6rem 1.25rem;
+    border-top: 1px solid var(--border);
+}
+
 .pager {
     display: flex;
     flex-wrap: wrap;
@@ -320,6 +330,31 @@ a.sort {
 
 .stack > .btn {
     align-self: flex-start;
+}
+
+/* A form with a page of its own. */
+.form {
+    max-width: 46rem;
+}
+
+.form .actions {
+    margin-top: .5rem;
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    align-items: start;
+    gap: .65rem 1rem;
+}
+
+.stack label .hint {
+    margin: 0;
+}
+
+/* Business numbers are stored in capitals; the field shows it while somebody types. */
+.upper {
+    text-transform: uppercase;
 }
 
 input, select, textarea {
@@ -414,6 +449,14 @@ summary:focus-visible {
     border-radius: 6px;
     background: #fdf0ef;
     color: #8c1d18;
+}
+
+.alert > :first-child {
+    margin-top: 0;
+}
+
+.alert > :last-child {
+    margin-bottom: 0;
 }
 
 .notice {
@@ -618,6 +661,10 @@ summary:focus-visible {
     justify-content: space-between;
     align-items: center;
     gap: .5rem;
+}
+
+.order-number {
+    font-weight: 600;
 }
 
 .order-meta {

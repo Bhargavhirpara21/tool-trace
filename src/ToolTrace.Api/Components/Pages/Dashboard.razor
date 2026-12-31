@@ -57,7 +57,7 @@ else
                 @foreach (OrderStatus status in Enum.GetValues<OrderStatus>())
                 {
                     <li>
-                        <a href="orders"><StatusBadge Value="status" /></a>
+                        <a href="orders/list?status=@status"><StatusBadge Value="status" /></a>
                         <span>@Data.Orders.GetValueOrDefault(status)</span>
                     </li>
                 }
@@ -68,7 +68,7 @@ else
             <h2>Overdue orders</h2>
             <p class="kpi">@Data.OverdueOrders</p>
             <p class="muted">Released or in progress, and past the due date.</p>
-            <p><a href="orders">Open the orders board</a></p>
+            <p><a href="orders/list?due=overdue&sort=dueDate">Show overdue orders</a></p>
         </section>
     </div>
 }

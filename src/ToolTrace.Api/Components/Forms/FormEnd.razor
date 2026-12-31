@@ -1,0 +1,37 @@
+@* The end of a form with a page of its own: why it was refused, the button that saves, and the way out. *@
+@if (Error is not null)
+{
+    <div class="alert" role="alert">
+        <p>@Error</p>
+        @if (IsStale)
+        {
+            <button type="button" class="btn btn-small" @onclick="Reload">Show the current values</button>
+        }
+    </div>
+}
+<div class="actions">
+    <button type="submit" class="btn btn-primary" disabled="@(Busy || !RendererInfo.IsInteractive)">@Submit</button>
+    <a class="btn" href="@Cancel">Cancel</a>
+</div>
+
+@code {
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public bool IsStale { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Submit { get; set; } = "";
+
+    /// <summary>The page to go back to without saving.</summary>
+    [Parameter, EditorRequired]
+    public string Cancel { get; set; } = "";
+
+    /// <summary>Reads the record again, after somebody else has changed it.</summary>
+    [Parameter]
+    public EventCallback Reload { get; set; }
+}

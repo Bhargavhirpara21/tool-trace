@@ -1,0 +1,37 @@
+@if (IsNew)
+{
+    <label>
+        Machine number
+        <input class="upper" maxlength="@BusinessNumber.MaxLength" autocomplete="off" required @bind="Input.MachineNumber" />
+        <span class="hint">For example M-09. It cannot be changed later.</span>
+    </label>
+}
+<label>
+    Name
+    <input maxlength="200" required @bind="Input.Name" />
+</label>
+<div class="fields">
+    <label>
+        Type
+        <select required @bind="Input.Type">
+            <option value="">Choose a type</option>
+            @foreach (MachineType type in Enum.GetValues<MachineType>())
+            {
+                <option value="@type">@Labels.Of(type)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Location
+        <input maxlength="100" required @bind="Input.Location" />
+        <span class="hint">Where it stands, for example Hall 1 / Bay 3.</span>
+    </label>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public MachineInput Input { get; set; } = default!;
+
+    [Parameter]
+    public bool IsNew { get; set; }
+}

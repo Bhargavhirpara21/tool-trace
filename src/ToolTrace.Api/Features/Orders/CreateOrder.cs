@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
@@ -10,7 +11,7 @@ using ToolTrace.Infrastructure.Persistence;
 namespace ToolTrace.Api.Features.Orders;
 
 /// <summary>Request for <c>POST /api/v1/orders</c>. A new order is always a Draft.</summary>
-/// <param name="OrderNumber">Unique business key: upper-case letters and digits in dash-separated groups, e.g. <c>PO-2026-0021</c>.</param>
+/// <param name="OrderNumber">Unique business key: capital letters and digits, with a single - _ . , / or space between them, e.g. <c>PO-2026-0021</c>.</param>
 /// <param name="PartNumber">Drawing / part number.</param>
 /// <param name="Description">Free text; optional.</param>
 /// <param name="Quantity">Pieces to produce; required. 0 is allowed in Draft, but releasing needs more than 0.</param>
@@ -33,11 +34,7 @@ public sealed class CreateOrderValidator : AbstractValidator<CreateOrderRequest>
 {
     public CreateOrderValidator()
     {
-        RuleFor(request => request.OrderNumber)
-            .NotEmpty()
-            .MaximumLength(32)
-            .Matches("^[A-Z0-9]+(-[A-Z0-9]+)*$")
-            .WithMessage("OrderNumber must be upper-case letters and digits in dash-separated groups, e.g. PO-2026-0021.");
+        RuleFor(request => request.OrderNumber).MustBeBusinessNumber("PO-2026-0021");
         RuleFor(request => request.PartNumber).NotEmpty().MaximumLength(50);
         RuleFor(request => request.Description).MaximumLength(1000);
         RuleFor(request => request.Quantity).NotNull().InclusiveBetween(0, OrderLimits.MaxQuantity);

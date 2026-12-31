@@ -1,5 +1,4 @@
 @page "/tools/{Id:int}"
-@using ToolTrace.Api.Common.Paging
 @using ToolTrace.Api.Features.Assignments
 @using ToolTrace.Api.Features.Auth
 @using ToolTrace.Api.Features.Inspections
@@ -33,9 +32,15 @@ else
     <div class="title-row">
         <h1>@tool.ToolNumber</h1>
         <StatusBadge Value="tool.Status" />
-        <AuthorizeView Policy="@AuthPolicies.Admin">
-            <a class="title-link" href="audit?entityType=Tool&entityId=@tool.Id">Change history</a>
-        </AuthorizeView>
+        <div class="title-link actions">
+            <AuthorizeView Policy="@AuthPolicies.Supervisor">
+                <a class="btn btn-small" href="tools/@tool.Id/edit">Edit</a>
+                <a class="btn btn-small" href="tools/new?copy=@tool.Id">Copy</a>
+            </AuthorizeView>
+            <AuthorizeView Policy="@AuthPolicies.Admin">
+                <a class="btn btn-small" href="audit?entityType=Tool&entityId=@tool.Id">Change history</a>
+            </AuthorizeView>
+        </div>
     </div>
     <p class="lead">@tool.Name</p>
 
@@ -53,6 +58,10 @@ else
                 <dd>@tool.StorageBin</dd>
                 <dt>Wear</dt>
                 <dd><WearMeter Wear="tool.CurrentWear" Limit="tool.MaxWearLimit" /></dd>
+                <dt>Manufacturer</dt>
+                <dd>@(tool.Manufacturer ?? "Not noted")</dd>
+                <dt>Article number</dt>
+                <dd>@(tool.ArticleNumber ?? "Not noted")</dd>
             </dl>
         </section>
 
@@ -73,7 +82,7 @@ else
                         Machine
                         <select @bind="_machineId">
                             <option value="">Choose a machine</option>
-                            @foreach (MachineResponse machine in Data.Machines)
+                            @foreach (MachineOption machine in Data.Machines)
                             {
                                 <option value="@machine.Id">@machine.MachineNumber · @machine.Name</option>
                             }
@@ -240,7 +249,7 @@ else
         AssignmentResponse? Assignment,
         PagedResult<InspectionResponse>? Inspections,
         PagedResult<AssignmentResponse>? History,
-        IReadOnlyList<MachineResponse> Machines,
+        IReadOnlyList<MachineOption> Machines,
         IReadOnlyDictionary<string, string> Users);
 
     [PersistentState]
@@ -304,13 +313,12 @@ else
             await Dispatcher.SendAsync<ListToolAssignmentsRequest, PagedResult<AssignmentResponse>?>(
                 new(tool.Id, key.HistoryPage, HistoryPageSize, null));
 
-        IReadOnlyList<MachineResponse> machines = [];
+        IReadOnlyList<MachineOption> machines = [];
         if (tool.Status == ToolStatus.Available)
         {
-            UiResult<PagedResult<MachineResponse>> all =
-                await Dispatcher.SendAsync<ListMachinesRequest, PagedResult<MachineResponse>>(
-                    new(1, Paging.MaxPageSize, null, null, null, null));
-            machines = [.. (all.Value?.Items ?? []).Where(machine => machine.Status != MachineStatus.Maintenance)];
+            UiResult<IReadOnlyList<MachineOption>> all =
+                await Dispatcher.SendAsync<GetMachineOptionsRequest, IReadOnlyList<MachineOption>>(new());
+            machines = [.. (all.Value ?? []).Where(machine => machine.Status != MachineStatus.Maintenance)];
         }
 
         List<string> userIds =

@@ -1,0 +1,144 @@
+@page "/orders/{Id:int}"
+@using System.Security.Claims
+@using ToolTrace.Api.Features.Orders
+@inject UiDispatcher Dispatcher
+
+<PageTitle>@(Data?.Order?.OrderNumber ?? "Order") · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="orders">← Orders board</a> · <a href="orders/list">All orders</a></p>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+
+@if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Data.Order is not { } order)
+{
+    <h1>Order not found</h1>
+    <p>There is no order with this id.</p>
+}
+else
+{
+    <div class="title-row">
+        <h1>@order.OrderNumber</h1>
+        <StatusBadge Value="order.Status" />
+        @if (order.IsOverdue)
+        {
+            <span class="badge badge-overdue">Overdue</span>
+        }
+        <div class="title-link actions">
+            @if (order.Status == OrderStatus.Draft)
+            {
+                <AuthorizeView Policy="@AuthPolicies.Supervisor">
+                    <a class="btn btn-small" href="orders/@order.Id/edit">Edit</a>
+                </AuthorizeView>
+            }
+            <AuthorizeView Policy="@AuthPolicies.Admin">
+                <a class="btn btn-small" href="audit?entityType=ProductionOrder&entityId=@order.Id">Change history</a>
+            </AuthorizeView>
+        </div>
+    </div>
+    <p class="lead">@order.PartNumber · @order.Quantity pcs</p>
+
+    <div class="grid">
+        <section class="card">
+            <h2>Details</h2>
+            <dl class="facts">
+                <dt>Description</dt>
+                <dd>@(order.Description ?? "None")</dd>
+                <dt>Priority</dt>
+                <dd><StatusBadge Value="order.Priority" /></dd>
+                <dt>Due</dt>
+                <dd>@Labels.Date(order.DueDate)</dd>
+                <dt>Machine</dt>
+                <dd>
+                    @if (order.MachineId is { } machineId)
+                    {
+                        <a href="machines/@machineId">@order.MachineNumber</a>
+                    }
+                    else
+                    {
+                        <span>Not chosen yet</span>
+                    }
+                </dd>
+                @if (order.StatusChangedAtUtc is { } changed)
+                {
+                    <dt>@Labels.Of(order.Status) since</dt>
+                    <dd>@Labels.Time(changed)</dd>
+                }
+                @if (order.RejectionNote is not null)
+                {
+                    <dt>Last rejection</dt>
+                    <dd>@order.RejectionNote</dd>
+                }
+                @if (order.CancellationReason is not null)
+                {
+                    <dt>Cancelled because</dt>
+                    <dd>@order.CancellationReason</dd>
+                }
+            </dl>
+        </section>
+
+        <section class="card">
+            <h2>Next step</h2>
+            @if (OrderStateMachine.TerminalStates.Contains(order.Status))
+            {
+                <p class="muted">This order is @Labels.Of(order.Status).ToLowerInvariant(). Nothing more happens to it.</p>
+            }
+            else if (Data.Moves.Count == 0)
+            {
+                <p class="muted">A supervisor takes the next step.</p>
+            }
+            else
+            {
+                <OrderMoves @key="order.Id" OrderId="order.Id" Moves="Data.Moves" Changed="LoadAsync" />
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private string? _error;
+    private bool _first = true;
+    private int _version;
+
+    public sealed record OrderPageData(int Id, OrderResponse? Order, IReadOnlyList<AvailableTransition> Moves);
+
+    [PersistentState]
+    public OrderPageData? Data { get; set; }
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Id == Id;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        int version = ++_version;
+        int id = Id;
+        ClaimsPrincipal user = await Dispatcher.UserAsync();
+        UiResult<OrderResponse?> order = await Dispatcher.SendAsync<GetOrderByIdRequest, OrderResponse?>(new(id));
+        UiResult<IReadOnlyList<AvailableTransition>> moves =
+            await Dispatcher.SendAsync<GetOrderMovesRequest, IReadOnlyList<AvailableTransition>>(new(id, user.GetRoles()));
+        if (version != _version)
+        {
+            return;
+        }
+
+        _error = order.Error ?? moves.Error;
+        Data = order.Succeeded ? new OrderPageData(id, order.Value, moves.Value ?? []) : null;
+    }
+}
