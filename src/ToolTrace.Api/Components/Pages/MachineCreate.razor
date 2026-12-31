@@ -1,0 +1,24 @@
+@page "/machines/new"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@inherits FormPage
+@using ToolTrace.Api.Components.Forms
+@using ToolTrace.Api.Features.Machines
+
+<PageTitle>New machine · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="machines">← All machines</a></p>
+
+<h1>New machine</h1>
+
+<form class="card stack form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <MachineFields Input="_input" IsNew />
+    <FormEnd Error="@Error" Busy="Busy" Submit="Add machine" Cancel="machines" />
+</form>
+
+@code {
+    private readonly MachineInput _input = new();
+
+    private Task SaveAsync() => SubmitAsync(
+        () => Dispatcher.SendAsync<CreateMachineRequest, MachineResponse>(_input.ToCreateRequest(), AuthPolicies.Supervisor),
+        machine => ($"machines/{machine.Id}", $"Machine {machine.MachineNumber} added."));
+}

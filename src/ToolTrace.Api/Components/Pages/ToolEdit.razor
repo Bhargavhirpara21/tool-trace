@@ -1,0 +1,74 @@
+@page "/tools/{Id:int}/edit"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@inherits FormPage
+@using ToolTrace.Api.Common.Concurrency
+@using ToolTrace.Api.Components.Forms
+@using ToolTrace.Api.Features.Tools
+
+<PageTitle>Edit tool · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="tools/@Id">← Back to the tool</a></p>
+
+@if (Data is null)
+{
+    <h1>Edit tool</h1>
+    <p class="@(Error is null ? "muted" : "alert")">@(Error ?? "Loading…")</p>
+}
+else if (Data.Tool is not { } tool)
+{
+    <h1>Tool not found</h1>
+    <p>There is no tool with this id. It may have been deleted.</p>
+}
+else
+{
+    <h1>Edit @tool.ToolNumber</h1>
+
+    <form class="card stack form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <ToolFields Input="_input" />
+        <FormEnd Error="@Error" IsStale="IsStale" Reload="LoadAsync" Busy="Busy" Submit="Save" Cancel="@($"tools/{Id}")" />
+    </form>
+}
+
+@code {
+    private ToolInput _input = new();
+
+    public sealed record ToolEditData(int Id, ToolResponse? Tool);
+
+    [PersistentState]
+    public ToolEditData? Data { get; set; }
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Data?.Id != Id)
+        {
+            await LoadAsync();
+        }
+        else if (Data.Tool is { } tool && _input.Name.Length == 0)
+        {
+            _input = ToolInput.Of(tool); // the prerendered answer
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        UiResult<ToolResponse?> found = await Dispatcher.SendAsync<GetToolByIdRequest, ToolResponse?>(new(Id));
+        (Data, Error, IsStale) = (found.Succeeded ? new ToolEditData(Id, found.Value) : null, found.Error, false);
+        _input = found.Value is { } tool ? ToolInput.Of(tool) : new();
+    }
+
+    // With the version this page read, so it cannot undo what somebody else has saved since.
+    private Task SaveAsync()
+    {
+        ToolResponse before = Data!.Tool!;
+        UpdateToolRequest details = _input.ToUpdateRequest();
+        return SubmitAsync(
+            () => Dispatcher.SendAsync<UpdateToolCommand, ToolResponse?>(
+                new(Id, details, VersionPrecondition.Of(before.Version)), AuthPolicies.Supervisor, details),
+            tool => ($"tools/{Id}", tool!.Status == ToolStatus.Worn && before.Status != ToolStatus.Worn
+                ? "Saved. The tool is at its new wear limit and marked as worn."
+                : "Saved."));
+    }
+}

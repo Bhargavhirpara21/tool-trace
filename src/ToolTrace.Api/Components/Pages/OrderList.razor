@@ -1,0 +1,221 @@
+@page "/orders/list"
+@using ToolTrace.Api.Features.Machines
+@using ToolTrace.Api.Features.Orders
+@inject UiDispatcher Dispatcher
+@inject NavigationManager Navigation
+
+<PageTitle>All orders · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="orders">← Orders board</a></p>
+
+<div class="title-row">
+    <h1>All orders</h1>
+    <AuthorizeView Policy="@AuthPolicies.Supervisor">
+        <a class="btn btn-primary title-link" href="orders/new">New order</a>
+    </AuthorizeView>
+</div>
+
+<form class="filters" method="get" action="orders/list" @onsubmit="Apply" @onsubmit:preventDefault>
+    <label>
+        Search
+        <input type="search" name="q" maxlength="100" placeholder="Number, part or text" @bind="_search" />
+    </label>
+    <label>
+        Status
+        <select name="status" @bind="_status" @bind:after="Apply">
+            <option value="">All statuses</option>
+            @foreach (OrderStatus status in Enum.GetValues<OrderStatus>())
+            {
+                <option value="@status">@Labels.Of(status)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Priority
+        <select name="priority" @bind="_priority" @bind:after="Apply">
+            <option value="">All priorities</option>
+            @foreach (OrderPriority priority in Enum.GetValues<OrderPriority>())
+            {
+                <option value="@priority">@Labels.Of(priority)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Machine
+        <select name="machine" @bind="_machine" @bind:after="Apply">
+            <option value="">All machines</option>
+            @foreach (MachineOption machine in Data?.Machines ?? [])
+            {
+                <option @key="machine.Id" value="@machine.Id">@machine.MachineNumber · @machine.Name</option>
+            }
+        </select>
+    </label>
+    <label>
+        Due date
+        <select name="due" @bind="_due" @bind:after="Apply">
+            <option value="">Any</option>
+            <option value="@Overdue">Overdue only</option>
+        </select>
+    </label>
+    <button type="submit" class="btn btn-primary" disabled="@(!RendererInfo.IsInteractive)">Search</button>
+    @if (_request is { Search: not null } or { Status: not null } or { Priority: not null } or { MachineId: not null }
+        or { OverdueOnly: not null })
+    {
+        <a class="btn" href="orders/list">Clear filters</a>
+    }
+</form>
+
+@if (_error is not null)
+{
+    <p class="alert" role="alert">@_error</p>
+}
+else if (Data is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="card table-card">
+        <table>
+            <thead>
+                <tr>
+                    <SortHeader Column="orderNumber" Title="Number" Sort="@_request?.Sort" DefaultSort="@OrderSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="partNumber" Title="Part" Sort="@_request?.Sort" DefaultSort="@OrderSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <SortHeader Column="quantity" Title="Quantity" Sort="@_request?.Sort" DefaultSort="@OrderSorts.Map.DefaultSort" Address="@Navigation.Uri" Class="num" />
+                    <SortHeader Column="dueDate" Title="Due" Sort="@_request?.Sort" DefaultSort="@OrderSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <th>Priority</th>
+                    <SortHeader Column="status" Title="Status" Sort="@_request?.Sort" DefaultSort="@OrderSorts.Map.DefaultSort" Address="@Navigation.Uri" />
+                    <th>Machine</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (OrderResponse order in Data.Page.Items)
+                {
+                    <tr @key="order.Id">
+                        <td class="nowrap"><a href="orders/@order.Id">@order.OrderNumber</a></td>
+                        <td>@order.PartNumber</td>
+                        <td class="num">@order.Quantity</td>
+                        <td class="nowrap">
+                            @Labels.Date(order.DueDate)
+                            @if (order.IsOverdue)
+                            {
+                                <span class="badge badge-overdue">Overdue</span>
+                            }
+                        </td>
+                        <td><StatusBadge Value="order.Priority" /></td>
+                        <td><StatusBadge Value="order.Status" /></td>
+                        <td>
+                            @if (order.MachineId is { } machineId)
+                            {
+                                <a href="machines/@machineId">@order.MachineNumber</a>
+                            }
+                        </td>
+                        <td>@order.Description</td>
+                    </tr>
+                }
+                @if (Data.Page.Items.Count == 0)
+                {
+                    <tr><td colspan="8" class="muted">No order matches.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <Pager Page="Data.Page.Page" TotalPages="Data.Page.TotalPages" TotalCount="Data.Page.TotalCount" Noun="order"
+           Address="@Navigation.Uri" />
+}
+
+@code {
+    private const string Overdue = "overdue";
+
+    private ListOrdersRequest? _request;
+    private string _search = "";
+    private string _status = "";
+    private string _priority = "";
+    private string _machine = "";
+    private string _due = "";
+    private string? _error;
+    private bool _first = true;
+    private int _version;
+
+    public sealed record OrderListData(
+        ListOrdersRequest Request, PagedResult<OrderResponse> Page, IReadOnlyList<MachineOption> Machines);
+
+    [PersistentState]
+    public OrderListData? Data { get; set; }
+
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? SearchQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")]
+    private string? StatusQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "priority")]
+    private string? PriorityQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "machine")]
+    private string? MachineQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "due")]
+    private string? DueQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? SortQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "page")]
+    private string? PageQuery { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _request = new ListOrdersRequest(
+            QueryValues.Page(PageQuery),
+            PageSize: null,
+            QueryValues.Sort(SortQuery, OrderSorts.Map),
+            QueryValues.Choice<OrderStatus>(StatusQuery),
+            QueryValues.Id(MachineQuery),
+            QueryValues.Choice<OrderPriority>(PriorityQuery),
+            OverdueOnly: DueQuery == Overdue ? true : null,
+            Search: QueryValues.Text(SearchQuery, 100));
+        _search = _request.Search ?? "";
+        _status = _request.Status?.ToString() ?? "";
+        _priority = _request.Priority?.ToString() ?? "";
+        _machine = QueryValues.Format(_request.MachineId) ?? "";
+        _due = _request.OverdueOnly == true ? Overdue : "";
+
+        // The first time, the prerendered answer to the same question is already there.
+        bool prerendered = _first && Data?.Request == _request;
+        _first = false;
+        if (!prerendered)
+        {
+            await LoadAsync(_request);
+        }
+    }
+
+    private async Task LoadAsync(ListOrdersRequest request)
+    {
+        int version = ++_version;
+        UiResult<PagedResult<OrderResponse>> orders =
+            await Dispatcher.SendAsync<ListOrdersRequest, PagedResult<OrderResponse>>(request);
+        UiResult<IReadOnlyList<MachineOption>> machines =
+            await Dispatcher.SendAsync<GetMachineOptionsRequest, IReadOnlyList<MachineOption>>(new());
+        if (version != _version)
+        {
+            return; // a newer filter is on its way
+        }
+
+        _error = orders.Error ?? machines.Error;
+        Data = orders.Value is { } page ? new OrderListData(request, page, machines.Value ?? []) : null;
+    }
+
+    private void Apply() =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters("orders/list", new Dictionary<string, object?>
+        {
+            ["q"] = QueryValues.Text(_search, 100),
+            ["status"] = QueryValues.Text(_status, 20),
+            ["priority"] = QueryValues.Text(_priority, 20),
+            ["machine"] = QueryValues.Text(_machine, 20),
+            ["due"] = QueryValues.Text(_due, 20),
+            ["sort"] = _request?.Sort,
+        }));
+}

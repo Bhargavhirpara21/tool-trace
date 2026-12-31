@@ -17,6 +17,11 @@ public static class QueryValues
             ? page
             : 1;
 
+    public static int? Id(string? value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int id) && id > 0 ? id : null;
+
+    public static string? Format(int? id) => id?.ToString(CultureInfo.InvariantCulture);
+
     public static TEnum? Choice<TEnum>(string? value)
         where TEnum : struct, Enum =>
         Enum.TryParse(value, ignoreCase: true, out TEnum choice) && Enum.IsDefined(choice) ? choice : null;

@@ -1,0 +1,56 @@
+@using ToolTrace.Api.Features.Orders
+
+<div class="fields">
+    <label>
+        Order number
+        <input class="upper" maxlength="@BusinessNumber.MaxLength" autocomplete="off" required @bind="Input.OrderNumber" />
+        <span class="hint">For example PO-2026-0021.</span>
+    </label>
+    <label>
+        Part number
+        <input maxlength="50" autocomplete="off" required @bind="Input.PartNumber" />
+    </label>
+</div>
+<label>
+    Description (optional)
+    <textarea rows="2" maxlength="1000" @bind="Input.Description"></textarea>
+</label>
+<div class="fields">
+    <label>
+        Quantity
+        <input type="number" step="1" min="0" max="@OrderLimits.MaxQuantity" required @bind="Input.Quantity" />
+        <span class="hint">0 is possible while the order is a draft.</span>
+    </label>
+    <label>
+        Due date
+        <input type="date" required @bind="Input.DueDate" />
+    </label>
+    <label>
+        Priority
+        <select @bind="Input.Priority">
+            @foreach (OrderPriority priority in Enum.GetValues<OrderPriority>())
+            {
+                <option value="@priority">@Labels.Of(priority)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Machine
+        <select @bind="Input.MachineId">
+            <option value="">Not chosen yet</option>
+            @foreach (MachineOption machine in Machines)
+            {
+                <option @key="machine.Id" value="@machine.Id">@machine.MachineNumber · @machine.Name</option>
+            }
+        </select>
+        <span class="hint">Needed to release the order.</span>
+    </label>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public OrderInput Input { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MachineOption> Machines { get; set; } = [];
+}

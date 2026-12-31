@@ -38,6 +38,15 @@ public sealed class UiHelperTests
         Assert.Equal(page, QueryValues.Page(value));
 
     [Theory]
+    [InlineData("7", 7)]
+    [InlineData("0", null)]
+    [InlineData("-7", null)]
+    [InlineData("seven", null)]
+    [InlineData("99999999999", null)]
+    [InlineData(null, null)]
+    public void An_id_that_cannot_be_one_is_no_id(string? value, int? id) => Assert.Equal(id, QueryValues.Id(value));
+
+    [Theory]
     [InlineData("worn", ToolStatus.Worn)]
     [InlineData("InUse", ToolStatus.InUse)]
     [InlineData("broken", null)]

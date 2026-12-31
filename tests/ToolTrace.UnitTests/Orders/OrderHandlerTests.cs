@@ -102,6 +102,23 @@ public sealed class OrderHandlerTests
     }
 
     [Fact]
+    public async Task The_page_of_an_order_offers_the_moves_of_the_viewers_role_and_says_what_blocks_them()
+    {
+        int id = await SeedOrderAsync(OrderStatus.Released, MachineStatus.Maintenance);
+        await using ToolTraceDbContext db = _db.CreateContext();
+        GetOrderMovesHandler handler = new(db);
+
+        IReadOnlyList<AvailableTransition> ofOperator = await handler.HandleAsync(new(id, [RoleNames.Operator]), CancellationToken.None);
+        IReadOnlyList<AvailableTransition> ofSupervisor = await handler.HandleAsync(new(id, [RoleNames.Supervisor]), CancellationToken.None);
+        IReadOnlyList<AvailableTransition> ofMissing = await handler.HandleAsync(new(4711, [RoleNames.Admin]), CancellationToken.None);
+
+        AvailableTransition start = Assert.Single(ofOperator);
+        Assert.Equal((OrderTrigger.Start, "the machine to be Running or Idle (it is Maintenance)"), (start.Trigger, start.BlockedBecause));
+        Assert.Equal([OrderTrigger.Start, OrderTrigger.Cancel], ofSupervisor.Select(move => move.Trigger));
+        Assert.Empty(ofMissing);
+    }
+
+    [Fact]
     public async Task Editing_an_order_outside_draft_is_refused_and_changes_nothing()
     {
         int id = await SeedOrderAsync(OrderStatus.Released);

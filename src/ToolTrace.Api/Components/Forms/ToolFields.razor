@@ -1,0 +1,58 @@
+@if (IsNew)
+{
+    <label>
+        Tool number
+        <input class="upper" maxlength="@BusinessNumber.MaxLength" autocomplete="off" required @bind="Input.ToolNumber" />
+        <span class="hint">One number for one tool, for example EM-0031. It cannot be changed later.</span>
+    </label>
+}
+<label>
+    Name
+    <input maxlength="200" required @bind="Input.Name" />
+</label>
+<div class="fields">
+    <label>
+        Type
+        <select required @bind="Input.Type">
+            <option value="">Choose a type</option>
+            @foreach (ToolType type in Enum.GetValues<ToolType>())
+            {
+                <option value="@type">@Labels.Of(type)</option>
+            }
+        </select>
+    </label>
+    <label>
+        Storage bin
+        <input maxlength="32" required @bind="Input.StorageBin" />
+    </label>
+    <label>
+        Diameter (mm)
+        <input type="number" step="0.001" min="0.001" max="@ToolDetailsRules.MaxMillimetres" required @bind="Input.DiameterMm" />
+    </label>
+    <label>
+        Wear limit (mm)
+        <input type="number" step="0.001" min="0.001" max="@ToolDetailsRules.MaxMillimetres" required @bind="Input.MaxWearLimit" />
+        <span class="hint">At this measured wear the tool is marked as worn.</span>
+    </label>
+    <label>
+        Coating (optional)
+        <input maxlength="50" @bind="Input.Coating" />
+    </label>
+    <label>
+        Manufacturer (optional)
+        <input maxlength="100" @bind="Input.Manufacturer" />
+    </label>
+    <label>
+        Article number (optional)
+        <input maxlength="100" @bind="Input.ArticleNumber" />
+        <span class="hint">The number to order the tool by, or its number in the ERP system.</span>
+    </label>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ToolInput Input { get; set; } = default!;
+
+    [Parameter]
+    public bool IsNew { get; set; }
+}

@@ -1,0 +1,45 @@
+@page "/orders/new"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@inherits FormPage
+@using ToolTrace.Api.Components.Forms
+@using ToolTrace.Api.Features.Machines
+@using ToolTrace.Api.Features.Orders
+
+<PageTitle>New order · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="orders">← Orders board</a></p>
+
+<h1>New order</h1>
+<p class="lead">It starts as a draft. The shop floor sees it when it is released.</p>
+
+<form class="card stack form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <OrderFields Input="_input" Machines="Machines ?? []" />
+    <FormEnd Error="@Error" Busy="Busy" Submit="Create draft" Cancel="orders" />
+</form>
+
+@code {
+    private readonly OrderInput _input = new();
+
+    [PersistentState]
+    public IReadOnlyList<MachineOption>? Machines { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Already there when the page was prerendered a moment ago.
+        if (Machines is null)
+        {
+            UiResult<IReadOnlyList<MachineOption>> machines =
+                await Dispatcher.SendAsync<GetMachineOptionsRequest, IReadOnlyList<MachineOption>>(new());
+            (Machines, Error) = (machines.Value, machines.Error);
+        }
+    }
+
+    private Task SaveAsync() => SubmitAsync(
+        async () =>
+        {
+            UiResult<CreateOrderResult> result = await Dispatcher.SendAsync<CreateOrderRequest, CreateOrderResult>(
+                _input.ToCreateRequest(), AuthPolicies.Supervisor);
+            return new UiResult<OrderResponse>(result.Value?.Order, result.Error ?? result.Value?.MachineError);
+        },
+        order => ($"orders/{order.Id}", $"Draft {order.OrderNumber} created."));
+}

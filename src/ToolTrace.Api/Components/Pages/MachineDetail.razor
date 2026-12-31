@@ -31,9 +31,14 @@ else
     <div class="title-row">
         <h1>@machine.MachineNumber</h1>
         <StatusBadge Value="machine.Status" />
-        <AuthorizeView Policy="@AuthPolicies.Admin">
-            <a class="title-link" href="audit?entityType=Machine&entityId=@machine.Id">Change history</a>
-        </AuthorizeView>
+        <div class="title-link actions">
+            <AuthorizeView Policy="@AuthPolicies.Supervisor">
+                <a class="btn btn-small" href="machines/@machine.Id/edit">Edit</a>
+            </AuthorizeView>
+            <AuthorizeView Policy="@AuthPolicies.Admin">
+                <a class="btn btn-small" href="audit?entityType=Machine&entityId=@machine.Id">Change history</a>
+            </AuthorizeView>
+        </div>
     </div>
     <p class="lead">@machine.Name · @Labels.Of(machine.Type) · @machine.Location</p>
 
@@ -96,7 +101,7 @@ else
                 @foreach (MachineOrderResponse order in machine.ActiveOrders)
                 {
                     <tr @key="order.Id">
-                        <td><a href="orders">@order.OrderNumber</a></td>
+                        <td><a href="orders/@order.Id">@order.OrderNumber</a></td>
                         <td>@order.PartNumber</td>
                         <td><StatusBadge Value="order.Status" /></td>
                         <td><StatusBadge Value="order.Priority" /></td>
@@ -115,6 +120,7 @@ else
                 }
             </tbody>
         </table>
+        <p class="table-end"><a href="orders/list?machine=@machine.Id">All orders of this machine</a></p>
     </section>
 
     <section class="card table-card">
@@ -154,6 +160,25 @@ else
                    Noun="assignment" Address="@Navigation.Uri" />
         }
     </section>
+
+    <AuthorizeView Policy="@AuthPolicies.Admin">
+        <section class="card">
+            <h2>Delete machine</h2>
+            @if (!_confirmDelete)
+            {
+                <p class="muted">Only for a machine that was added by mistake. One with orders or tool history is kept.</p>
+                <button type="button" class="btn btn-danger" disabled="@Blocked" @onclick="() => _confirmDelete = true">Delete machine…</button>
+            }
+            else
+            {
+                <p>Delete @machine.MachineNumber for good?</p>
+                <div class="actions">
+                    <button type="button" class="btn btn-danger" disabled="@Blocked" @onclick="DeleteAsync">Yes, delete</button>
+                    <button type="button" class="btn" @onclick="() => _confirmDelete = false">Keep it</button>
+                </div>
+            }
+        </section>
+    </AuthorizeView>
 }
 
 @code {
@@ -161,6 +186,7 @@ else
     private string? _error;
     private bool _first = true;
     private bool _busy;
+    private bool _confirmDelete;
     private int _version;
     private MachineStatus? _status;
 
@@ -188,7 +214,7 @@ else
         PageKey key = new(Id, QueryValues.Page(PageQuery));
         if (_key is not null && _key.MachineId != Id)
         {
-            (Data, _status) = (null, null);
+            (Data, _status, _confirmDelete) = (null, null, false);
         }
 
         _key = key;
@@ -265,6 +291,33 @@ else
         Notify.Report(
             await Dispatcher.SendAsync<ReleaseToolRequest, AssignmentResponse?>(new(tool.ToolId)),
             $"{tool.ToolNumber} released."));
+
+    private async Task DeleteAsync()
+    {
+        if (_busy || Data?.Machine is not { } machine)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            UiResult<bool> result =
+                await Dispatcher.SendAsync<DeleteMachineRequest, bool>(new(machine.Id), AuthPolicies.Admin);
+            if (Notify.Report(result, $"Machine {machine.MachineNumber} deleted."))
+            {
+                Navigation.NavigateTo("machines");
+            }
+            else
+            {
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            (_busy, _confirmDelete) = (false, false);
+        }
+    }
 
     // The same update as PUT /api/v1/machines/{id}, with the version this page read, so it cannot overwrite a newer one.
     private Task ChangeStatusAsync() => RunAsync(async () =>

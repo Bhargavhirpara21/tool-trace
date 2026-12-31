@@ -1,0 +1,88 @@
+@page "/orders/{Id:int}/edit"
+@attribute [Authorize(Policy = AuthPolicies.Supervisor)]
+@inherits FormPage
+@using ToolTrace.Api.Common.Concurrency
+@using ToolTrace.Api.Components.Forms
+@using ToolTrace.Api.Features.Machines
+@using ToolTrace.Api.Features.Orders
+
+<PageTitle>Edit order · ToolTrace</PageTitle>
+
+<p class="crumb"><a href="orders/@Id">← Back to the order</a></p>
+
+@if (Data is null)
+{
+    <h1>Edit order</h1>
+    <p class="@(Error is null ? "muted" : "alert")">@(Error ?? "Loading…")</p>
+}
+else if (Data.Order is not { } order)
+{
+    <h1>Order not found</h1>
+    <p>There is no order with this id.</p>
+}
+else if (order.Status != OrderStatus.Draft)
+{
+    <h1>@order.OrderNumber</h1>
+    <p>This order is @Labels.Of(order.Status).ToLowerInvariant(). Only a draft can be edited.</p>
+}
+else
+{
+    <h1>Edit @order.OrderNumber</h1>
+
+    <form class="card stack form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <OrderFields Input="_input" Machines="Data.Machines" />
+        <FormEnd Error="@Error" IsStale="IsStale" Reload="LoadAsync" Busy="Busy" Submit="Save" Cancel="@($"orders/{Id}")" />
+    </form>
+}
+
+@code {
+    private OrderInput _input = new();
+
+    public sealed record OrderEditData(int Id, OrderResponse? Order, IReadOnlyList<MachineOption> Machines);
+
+    [PersistentState]
+    public OrderEditData? Data { get; set; }
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Data?.Id != Id)
+        {
+            await LoadAsync();
+        }
+        else if (Data.Order is { } order && _input.OrderNumber.Length == 0)
+        {
+            _input = OrderInput.Of(order); // the prerendered answer
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        UiResult<OrderResponse?> found = await Dispatcher.SendAsync<GetOrderByIdRequest, OrderResponse?>(new(Id));
+        UiResult<IReadOnlyList<MachineOption>> machines =
+            await Dispatcher.SendAsync<GetMachineOptionsRequest, IReadOnlyList<MachineOption>>(new());
+        (Data, Error, IsStale) = (
+            found.Succeeded ? new OrderEditData(Id, found.Value, machines.Value ?? []) : null,
+            found.Error ?? machines.Error,
+            false);
+        _input = found.Value is { } order ? OrderInput.Of(order) : new();
+    }
+
+    // With the version this page read, so it cannot undo what somebody else has saved since.
+    private Task SaveAsync()
+    {
+        OrderResponse before = Data!.Order!;
+        UpdateOrderRequest changes = _input.ToUpdateRequest();
+        return SubmitAsync(
+            async () =>
+            {
+                UiResult<UpdateOrderResult> result = await Dispatcher.SendAsync<UpdateOrderCommand, UpdateOrderResult>(
+                    new(Id, changes, VersionPrecondition.Of(before.Version)), AuthPolicies.Supervisor, changes);
+                return new UiResult<OrderResponse>(
+                    result.Value?.Order, result.Error ?? result.Value?.MachineError, result.IsStale);
+            },
+            _ => ($"orders/{Id}", "Saved."));
+    }
+}

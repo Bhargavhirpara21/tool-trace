@@ -5,7 +5,12 @@
 
 <PageTitle>Machines · ToolTrace</PageTitle>
 
-<h1>Machines</h1>
+<div class="title-row">
+    <h1>Machines</h1>
+    <AuthorizeView Policy="@AuthPolicies.Supervisor">
+        <a class="btn btn-primary title-link" href="machines/new">New machine</a>
+    </AuthorizeView>
+</div>
 
 <form class="filters" method="get" action="machines" @onsubmit="Apply" @onsubmit:preventDefault>
     <label>

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
+using ToolTrace.Domain.Orders;
 using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Persistence.Seeding;
 
@@ -174,10 +175,33 @@ public sealed partial class WebUiTests(SqlServerApp app)
     }
 
     [SqlServerFact]
+    public async Task The_form_pages_are_for_supervisors_and_only_the_lists_and_details_for_operators()
+    {
+        using HttpClient browser = Browser();
+        using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Operator.Email);
+
+        foreach (string path in new[] { "/tools/new", "/tools/1/edit", "/machines/new", "/machines/1/edit", "/orders/new", "/orders/1/edit" })
+        {
+            using HttpResponseMessage refused = await browser.GetAsync(Relative(path));
+            Assert.True(refused.Headers.Location?.AbsolutePath == "/access-denied", $"{path}: {(int)refused.StatusCode}");
+        }
+
+        foreach (string path in new[] { "/tools", "/tools/1", "/machines/1", "/orders", "/orders/list", "/orders/1" })
+        {
+            string page = await browser.GetStringAsync(Relative(path));
+            Assert.DoesNotContain("/new\"", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("/edit\"", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("Delete", page, StringComparison.Ordinal);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Every_page_renders_on_the_server()
     {
         int toolId = await app.QueryAsync(db => db.Tools.Where(t => t.ToolNumber == "DR-0001").Select(t => t.Id).SingleAsync());
         int machineId = await app.QueryAsync(db => db.Machines.Where(m => m.MachineNumber == "M-01").Select(m => m.Id).SingleAsync());
+        int draftId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.Status == OrderStatus.Draft).Select(o => o.Id).FirstAsync());
+        int completedId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.Status == OrderStatus.Completed).Select(o => o.Id).FirstAsync());
         using HttpClient browser = Browser();
         using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Admin.Email);
 
@@ -187,10 +211,27 @@ public sealed partial class WebUiTests(SqlServerApp app)
             ("/tools?status=Worn&sort=-currentWear", "DR-0004"),
             ($"/tools/{toolId}", "Inspection history"),
             ("/tools/999999", "Tool not found"),
+            ("/tools/new", "Add tool"),
+            ($"/tools/new?copy={toolId}", "Filled in like DR-0001"),
+            ($"/tools/{toolId}/edit", "Edit DR-0001"),
+            ("/tools/999999/edit", "Tool not found"),
             ("/machines?type=Lathe", "M-04"),
             ($"/machines/{machineId}", "Mounted tools"),
+            ($"/machines/{machineId}", "Delete machine"),
             ("/machines/999999", "Machine not found"),
+            ("/machines/new", "Add machine"),
+            ($"/machines/{machineId}/edit", "Edit M-01"),
+            ("/machines/999999/edit", "Machine not found"),
             ("/orders", "Quality check"),
+            ("/orders/list?due=overdue&sort=dueDate", "PO-2026-0010"),
+            ($"/orders/list?machine={machineId}&status=Draft&priority=Low&q=nothing", "No order matches."),
+            ("/orders/new", "Create draft"),
+            ($"/orders/{draftId}", "Next step"),
+            ($"/orders/{completedId}", "Nothing more happens to it"),
+            ("/orders/999999", "Order not found"),
+            ($"/orders/{draftId}/edit", "Needed to release the order"),
+            ($"/orders/{completedId}/edit", "Only a draft can be edited"),
+            ("/orders/999999/edit", "Order not found"),
             ("/audit?entityType=Tool&from=2000-01-01", "Created"),
             ("/audit?entityType=User", "Record type"),
             ("/users?role=Supervisor", DemoUsers.Supervisor.Email),

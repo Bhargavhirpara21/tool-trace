@@ -5,12 +5,17 @@
 
 <PageTitle>Tools · ToolTrace</PageTitle>
 
-<h1>Tools</h1>
+<div class="title-row">
+    <h1>Tools</h1>
+    <AuthorizeView Policy="@AuthPolicies.Supervisor">
+        <a class="btn btn-primary title-link" href="tools/new">New tool</a>
+    </AuthorizeView>
+</div>
 
 <form class="filters" method="get" action="tools" @onsubmit="Apply" @onsubmit:preventDefault>
     <label>
         Search
-        <input type="search" name="q" maxlength="100" placeholder="Name or number" @bind="_search" />
+        <input type="search" name="q" maxlength="100" placeholder="Name, number or article" @bind="_search" />
     </label>
     <label>
         Type
