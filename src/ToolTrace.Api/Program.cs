@@ -44,7 +44,7 @@ if (builder.Environment.IsEnvironment(SeedEnvironments.Demo))
 // 2. DI registrations: tell the container what exists. Nothing runs yet.
 builder.Services.AddApiPlatform();
 builder.Services.AddApiAuthentication(builder.Configuration);
-builder.Services.AddToolTraceUi(builder.Environment);
+builder.Services.AddToolTraceUi(builder.Configuration, builder.Environment);
 builder.Services.AddReadinessChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
 

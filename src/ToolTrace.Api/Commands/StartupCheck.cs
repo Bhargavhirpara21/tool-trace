@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Features.Users;
+using ToolTrace.Api.Ui;
 using ToolTrace.Infrastructure;
 using ToolTrace.Infrastructure.Persistence;
 
@@ -19,7 +20,8 @@ public static partial class StartupCheck
     /// <param name="services">The services of the application.</param>
     /// <param name="logger">Where the mistakes are written.</param>
     /// <param name="forCommand">
-    /// Whether a command is about to run. It needs no signing key, so a server can be set up before there is one.
+    /// Whether a command is about to run. It needs neither the signing key nor the keys of the cookies, so a server can
+    /// be set up before they exist.
     /// </param>
     public static bool HasValidSettings(this IServiceProvider services, ILogger logger, bool forCommand)
     {
@@ -28,6 +30,7 @@ public static partial class StartupCheck
         {
             // NFR-1: without a valid signing key the API can neither issue nor check a token.
             isValid &= IsValid<JwtOptions>(services, logger);
+            isValid &= IsValid<KeyStorageOptions>(services, logger);
         }
 
         return isValid;

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ToolTrace.Api.Commands;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Api.Ui;
 using ToolTrace.Infrastructure;
 using ToolTrace.UnitTests.Api;
 using ToolTrace.UnitTests.Auth;
@@ -33,17 +34,21 @@ public sealed class StartupSettingsTests
         {
             ["Jwt:SigningKey"] = null,
             ["Company:TimeZone"] = "Europe/Berlim",
+            ["DataProtection:KeysFolder"] = "keys",
         }));
 
         Assert.All(_logs.Entries, entry => Assert.Equal((LogLevel.Critical, null), (entry.Level, entry.Exception)));
         Assert.Collection(_logs.Entries,
             entry => Assert.Contains("Company:TimeZone", entry.Text, StringComparison.Ordinal),
-            entry => Assert.Contains("Jwt:SigningKey", entry.Text, StringComparison.Ordinal));
+            entry => Assert.Contains("Jwt:SigningKey", entry.Text, StringComparison.Ordinal),
+            entry => Assert.Contains("DataProtection:KeysFolder", entry.Text, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void A_command_runs_before_the_signing_key_exists() =>
-        Assert.True(Check(forCommand: true, new() { ["Jwt:SigningKey"] = null }));
+    public void A_command_runs_before_the_keys_exist()
+    {
+        Assert.True(Check(forCommand: true, new() { ["Jwt:SigningKey"] = null, ["DataProtection:KeysFolder"] = "keys" }));
+    }
 
     [Theory]
     [InlineData("Company:TimeZone", "Europe/Berlim")]
@@ -67,6 +72,7 @@ public sealed class StartupSettingsTests
             .AddLogging()
             .AddInfrastructure(configuration)
             .AddApiAuthentication(configuration)
+            .AddKeyStorage(configuration)
             .BuildServiceProvider();
 
         return services.HasValidSettings(_logs.CreateLogger("ToolTrace"), forCommand);

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
 using ToolTrace.Domain.Auditing;
@@ -368,6 +369,36 @@ public sealed partial class WebUiTests(SqlServerApp app)
     }
 
     [SqlServerFact]
+    public async Task A_new_version_in_another_folder_signs_nobody_out()
+    {
+        DirectoryInfo server = Directory.CreateTempSubdirectory("tooltrace-server-");
+        try
+        {
+            string cookie;
+            await using (WebApplicationFactory<Program> before = InstalledIn(server, "version-1"))
+            {
+                using HttpClient browser = before.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+                using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Operator.Email);
+                cookie = signedIn.Headers.GetValues("Set-Cookie")
+                    .Single(value => value.StartsWith("ToolTrace.Auth=", StringComparison.Ordinal)).Split(';')[0];
+            }
+
+            await using WebApplicationFactory<Program> after = InstalledIn(server, "version-2");
+            using HttpClient returning = after.CreateClient(
+                new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            returning.DefaultRequestHeaders.Add("Cookie", cookie);
+            using HttpResponseMessage page = await returning.GetAsync(Relative("/tools"));
+
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            Assert.Contains(DemoUsers.Operator.Email, await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            server.Delete(recursive: true);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Too_many_attempts_lead_back_to_the_form_with_a_sentence()
     {
         await using WebApplicationFactory<Program> strict = app.Factory.WithWebHostBuilder(builder => builder
@@ -404,6 +435,19 @@ public sealed partial class WebUiTests(SqlServerApp app)
     /// <summary>A client that keeps cookies and shows redirects instead of following them.</summary>
     private HttpClient Browser() =>
         app.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+    /// <summary>The application as it is published into a folder of its own, next to the one that keeps the keys.</summary>
+    private WebApplicationFactory<Program> InstalledIn(DirectoryInfo server, string folder)
+    {
+        const string settings = "appsettings.json";
+        string contentRoot = server.CreateSubdirectory(folder).FullName;
+        string original = app.Factory.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath;
+        File.Copy(Path.Combine(original, settings), Path.Combine(contentRoot, settings));
+
+        return app.Factory.WithWebHostBuilder(builder => builder
+            .UseContentRoot(contentRoot)
+            .UseSetting("DataProtection:KeysFolder", Path.Combine(server.FullName, "keys")));
+    }
 
     private static async Task<string> FormTokenAsync(HttpClient browser, string page) =>
         TokenField().Match(await browser.GetStringAsync(Relative(page))).Groups[1].Value;

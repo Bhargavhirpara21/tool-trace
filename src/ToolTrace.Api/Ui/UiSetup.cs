@@ -20,7 +20,8 @@ public static class UiSetup
     /// </summary>
     public static readonly TimeSpan SessionCheckInterval = TimeSpan.FromMinutes(1);
 
-    public static IServiceCollection AddToolTraceUi(this IServiceCollection services, IHostEnvironment environment)
+    public static IServiceCollection AddToolTraceUi(
+        this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         // A circuit gets the data its page was prerendered with ([PersistentState]) back from the browser in one message.
         // The orders board alone passes SignalR's 32 KB default on a real data set: the connection then closes and the
@@ -56,6 +57,7 @@ public static class UiSetup
                 options.Events.OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync;
             });
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = SessionCheckInterval);
+        services.AddKeyStorage(configuration);
 
         // AddApiAuthentication made the bearer scheme the default; with a UI the path decides instead.
         services.Configure<AuthenticationOptions>(options => options.DefaultScheme = SchemeSelector);
