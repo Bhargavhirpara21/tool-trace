@@ -67,6 +67,26 @@ public sealed class StartupSettingsTests
         Assert.Contains("RateLimiting:Auth", Assert.Single(_logs.Entries).Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("1")]
+    [InlineData("true ")] // what "set NAME=true && dotnet ..." leaves behind on Windows
+    public void A_proxy_switch_that_would_be_ignored_is_refused(string value)
+    {
+        Assert.False(Check(forCommand: false, new() { ["ForwardedHeaders_Enabled"] = value }));
+
+        Assert.Contains($"ASPNETCORE_FORWARDEDHEADERS_ENABLED is '{value}'", Assert.Single(_logs.Entries).Text,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("True")]
+    [InlineData("false")]
+    [InlineData("")]
+    public void The_proxy_switch_is_true_or_false(string value) =>
+        Assert.True(Check(forCommand: false, new() { ["ForwardedHeaders_Enabled"] = value }));
+
     [Fact]
     public void A_command_runs_before_the_keys_exist()
     {
@@ -94,6 +114,7 @@ public sealed class StartupSettingsTests
             .AddInMemoryCollection(changes)
             .Build();
         using ServiceProvider services = new ServiceCollection()
+            .AddSingleton(configuration)
             .AddLogging()
             .AddInfrastructure(configuration)
             .AddApiAuthentication(configuration)

@@ -35,6 +35,7 @@ public static partial class StartupCheck
             isValid &= IsValid<KeyStorageOptions>(services, logger);
             isValid &= IsValid<AccountOptions>(services, logger);
             isValid &= IsValid<AuthRateLimitOptions>(services, logger);
+            isValid &= IsProxySwitchValid(services.GetRequiredService<IConfiguration>(), logger);
         }
 
         return isValid;
@@ -94,6 +95,25 @@ public static partial class StartupCheck
             LogInvalidSetting(logger, exception.Message);
         }
 
+        return false;
+    }
+
+    /// <summary>
+    /// ASP.NET Core reads this switch itself and takes everything but "true" for no, without a word. Behind a proxy that
+    /// ends https, people would then be sent to a sign-in page over plain http.
+    /// </summary>
+    private static bool IsProxySwitchValid(IConfiguration configuration, ILogger logger)
+    {
+        string? value = configuration["ForwardedHeaders_Enabled"];
+        if (string.IsNullOrEmpty(value)
+            || value.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("false", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        LogInvalidSetting(logger, $"ASPNETCORE_FORWARDEDHEADERS_ENABLED is '{value}', but only 'true' switches it on, without " +
+            "a space before or after it. Leave the setting out when there is no reverse proxy.");
         return false;
     }
 
