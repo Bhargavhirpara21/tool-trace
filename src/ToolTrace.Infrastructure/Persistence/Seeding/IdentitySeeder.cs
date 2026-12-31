@@ -94,7 +94,8 @@ public sealed class IdentitySeeder(
             await ReplacePublishedPasswordAsync(user, password);
         }
 
-        if (!await userManager.IsInRoleAsync(user, demo.Role))
+        // Only an account without any role: an Admin may have given this one another role since.
+        if ((await userManager.GetRolesAsync(user)).Count == 0)
         {
             EnsureSucceeded(await userManager.AddToRoleAsync(user, demo.Role), $"add {demo.Email} to {demo.Role}");
         }
@@ -109,10 +110,7 @@ public sealed class IdentitySeeder(
             EnsureSucceeded(await userManager.AddPasswordAsync(user, password), $"set password of {user.Email}");
         }
 
-        DateTime now = clock.UtcNow;
-        await db.RefreshTokens
-            .Where(t => t.UserId == user.Id && t.RevokedAtUtc == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.RevokedAtUtc, now));
+        await db.RevokeRefreshTokensAsync(user.Id, clock.UtcNow, CancellationToken.None);
 
         logger.LogWarning("Removed the published demo password of {Email} and revoked its sessions", user.Email);
     }

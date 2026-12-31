@@ -78,8 +78,8 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddApiPlatform();
 
-        // No database: every token subject is an account except DeletedUserId (registered first, so it wins the TryAdd).
-        builder.Services.AddSingleton<ITokenSubjectCheck, StubTokenSubjectCheck>();
+        // No database: every session is valid except those of DeletedUserId (registered first, so it wins the TryAdd).
+        builder.Services.AddSingleton<ISessionCheck, StubSessionCheck>();
         builder.Services.AddApiAuthentication(builder.Configuration);
         builder.Services.AddInfrastructure(builder.Configuration);
         builder.Services.AddHealthProbes().AddCheck(StubReadyCheckName, ReadyCheck, tags: [HealthEndpoints.ReadyTag]);
@@ -150,9 +150,9 @@ public abstract class PipelineTestApp(string environmentName) : IAsyncLifetime
         public TestQueryValidator() => RuleFor(query => query.N).GreaterThan(0).WithMessage("N must be greater than 0.");
     }
 
-    public sealed class StubTokenSubjectCheck : ITokenSubjectCheck
+    public sealed class StubSessionCheck : ISessionCheck
     {
-        public Task<bool> IsActiveAccountAsync(string userId, CancellationToken cancellationToken) =>
+        public Task<bool> IsValidAsync(string userId, string? stamp, CancellationToken cancellationToken) =>
             Task.FromResult(userId != DeletedUserId);
     }
 

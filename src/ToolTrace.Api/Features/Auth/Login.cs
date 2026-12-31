@@ -31,15 +31,14 @@ public sealed class LoginHandler(CredentialVerifier credentials, AuthTokenServic
     public async Task<AuthResult> HandleAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         CredentialResult check = await credentials.VerifyAsync(request.Email, request.Password);
-
-        if (check.IsLockedOut)
+        if (check.User is not { } user)
         {
-            return AuthResult.Locked(check.LockoutEnd);
+            return AuthResult.Refused(check);
         }
 
-        return check.User is { } user
-            ? AuthResult.Success(await tokens.IssueAsync(user, rotated: null, cancellationToken))
-            : AuthResult.Unauthorized(InvalidCredentials);
+        return user.MustChangePassword
+            ? AuthResult.PasswordChangeRequired()
+            : AuthResult.Success(await tokens.IssueAsync(user, rotated: null, cancellationToken));
     }
 }
 
@@ -52,8 +51,10 @@ public static class LoginEndpoint
             .WithSummary("Signs in with e-mail and password and returns an access and a refresh token.")
             .WithDescription(
                 "401 for wrong credentials. After 5 failed attempts the account is locked for 5 minutes: 423 Locked " +
-                "with a Retry-After header, even for the correct password.")
+                "with a Retry-After header, even for the correct password. 403 with a rule when the password is right " +
+                "but the account is deactivated or still has its start password.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status423Locked)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 

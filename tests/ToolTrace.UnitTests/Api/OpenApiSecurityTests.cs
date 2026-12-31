@@ -25,7 +25,9 @@ public sealed class OpenApiSecurityTests(DevelopmentPipelineApp app) : IClassFix
     [InlineData("/api/v1/tools/{id}", "delete", true)]
     [InlineData("/api/v1/tools", "get", true)]
     [InlineData("/api/v1/machines", "post", true)]
+    [InlineData("/api/v1/users", "post", true)]
     [InlineData("/api/v1/auth/login", "post", false)]
+    [InlineData("/api/v1/auth/password", "post", false)]
     [InlineData("/api/v1/auth/register", "post", false)]
     [InlineData("/api/v1/auth/refresh", "post", false)]
     public async Task Only_operations_that_need_a_token_carry_the_security_requirement(string path, string method,
@@ -36,7 +38,9 @@ public sealed class OpenApiSecurityTests(DevelopmentPipelineApp app) : IClassFix
         bool hasSecurity = operation.TryGetProperty("security", out JsonElement security) &&
             security.EnumerateArray().Any(r => r.TryGetProperty(BearerSecurity.SchemeName, out _));
         Assert.Equal(secured, hasSecurity);
-        Assert.Equal(secured, operation.GetProperty("responses").TryGetProperty("403", out _));
+
+        // Sign-in and registration have a 403 of their own (a deactivated account, closed registration).
+        Assert.True(!secured || operation.GetProperty("responses").TryGetProperty("403", out _));
     }
 
     private async Task<JsonElement> GetDocumentAsync()

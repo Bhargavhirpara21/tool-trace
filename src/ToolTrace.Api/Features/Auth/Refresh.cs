@@ -61,7 +61,7 @@ public sealed class RefreshHandler(
         }
 
         ApplicationUser? user = await userManager.FindByIdAsync(stored.UserId);
-        if (user is null || await userManager.IsLockedOutAsync(user))
+        if (user is not { DeactivatedAtUtc: null, MustChangePassword: false } || await userManager.IsLockedOutAsync(user))
         {
             return AuthResult.Unauthorized(InvalidToken);
         }

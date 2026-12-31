@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using ToolTrace.Api.Common.Auth;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Api.Features.Auth;
 
@@ -11,14 +12,21 @@ public sealed record AccessToken(string Token, DateTime ExpiresAtUtc);
 
 /// <summary>
 /// Creates the stateless access token: an HS256-signed JWT with <c>sub</c>, <c>email</c>, one <c>role</c> claim per
-/// role, <c>jti</c>, <c>iat</c>/<c>nbf</c>/<c>exp</c>, <c>iss</c> and <c>aud</c>. The payload is only base64url-encoded,
-/// never encrypted, so it carries nothing confidential. No database: the pipeline tests use it directly.
+/// role, the account's <see cref="SessionStamp"/>, <c>jti</c>, <c>iat</c>/<c>nbf</c>/<c>exp</c>, <c>iss</c> and
+/// <c>aud</c>. The payload is only base64url-encoded, never encrypted, so it carries nothing confidential. No database:
+/// the pipeline tests use it directly.
 /// </summary>
 public sealed class AccessTokenFactory(IOptions<JwtOptions> options, TimeProvider timeProvider)
 {
     private static readonly JsonWebTokenHandler TokenHandler = new();
 
-    public AccessToken Create(string userId, string? email, IEnumerable<string> roles)
+    /// <param name="userId">The account's id, the token's <c>sub</c>.</param>
+    /// <param name="email">Its e-mail address.</param>
+    /// <param name="roles">Its roles, one claim each.</param>
+    /// <param name="stamp">
+    /// Its <see cref="SessionStamp"/>. A token without one is refused by <see cref="DatabaseSessionCheck"/>.
+    /// </param>
+    public AccessToken Create(string userId, string? email, IEnumerable<string> roles, string? stamp = null)
     {
         JwtOptions jwt = options.Value;
         DateTime now = timeProvider.GetUtcNow().UtcDateTime;
@@ -33,6 +41,10 @@ public sealed class AccessTokenFactory(IOptions<JwtOptions> options, TimeProvide
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         ];
         claims.AddRange(roles.Select(role => new Claim(AuthenticationSetup.RoleClaimType, role)));
+        if (stamp is not null)
+        {
+            claims.Add(new Claim(SessionStamp.ClaimType, stamp));
+        }
 
         SecurityTokenDescriptor descriptor = new()
         {

@@ -145,6 +145,45 @@ public sealed class AuthorizationPipelineTests(ProductionPipelineApp app) : ICla
         Assert.True(problem.GetProperty("errors").TryGetProperty("Email", out _));
     }
 
+    [Fact]
+    public async Task Registration_is_closed_unless_the_installation_opens_it()
+    {
+        using HttpResponseMessage response = await app.Client.PostAsJsonAsync("/api/v1/auth/register",
+            new { email = "stranger@tooltrace.test", password = "Passw0rd!x" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        JsonElement problem = await AssertProblemAsync(response, 403);
+        Assert.Equal(RegisterEndpoint.ClosedDetail, problem.GetProperty("detail").GetString());
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/users")]
+    [InlineData("GET", "/api/v1/users/8d0f3c1e-6a1b-4c52-9e3a-000000000001")]
+    [InlineData("POST", "/api/v1/users")]
+    [InlineData("PUT", "/api/v1/users/8d0f3c1e-6a1b-4c52-9e3a-000000000001/role")]
+    [InlineData("POST", "/api/v1/users/8d0f3c1e-6a1b-4c52-9e3a-000000000001/deactivate")]
+    [InlineData("POST", "/api/v1/users/8d0f3c1e-6a1b-4c52-9e3a-000000000001/reactivate")]
+    [InlineData("POST", "/api/v1/users/8d0f3c1e-6a1b-4c52-9e3a-000000000001/reset-password")]
+    public async Task Every_account_operation_needs_an_admin(string method, string path)
+    {
+        foreach ((string? role, HttpStatusCode expected) in new (string?, HttpStatusCode)[]
+        {
+            (null, HttpStatusCode.Unauthorized),
+            (RoleNames.Operator, HttpStatusCode.Forbidden),
+            (RoleNames.Supervisor, HttpStatusCode.Forbidden),
+        })
+        {
+            using HttpRequestMessage request = new(new HttpMethod(method), path);
+            if (role is not null)
+            {
+                request.Headers.Authorization = new("Bearer", app.Tokens.Create("user-1", "user@tooltrace.demo", [role]).Token);
+            }
+
+            using HttpResponseMessage response = await app.Client.SendAsync(request);
+            Assert.Equal(expected, response.StatusCode);
+        }
+    }
+
     private static string CreateWith(JwtOptions options, DateTimeOffset? now = null) =>
         new AccessTokenFactory(Options.Create(options), new FixedTimeProvider(now ?? DateTimeOffset.UtcNow))
             .Create("user-1", "user@tooltrace.demo", [RoleNames.Admin]).Token;

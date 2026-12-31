@@ -12,6 +12,10 @@ public static class NotFoundProblem
     public static ProblemHttpResult For(string resource, int id) =>
         TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: Detail(resource, id));
 
+    /// <summary>The same for an account, whose id is a GUID.</summary>
+    public static ProblemHttpResult For(string resource, Guid id) =>
+        TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: $"{resource} {id} was not found.");
+
     /// <summary>The <c>detail</c> of that 404, e.g. <c>Tool 999 was not found.</c></summary>
     public static string Detail(string resource, int id) => $"{resource} {id} was not found.";
 

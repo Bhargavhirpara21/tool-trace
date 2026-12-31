@@ -9,6 +9,7 @@ using ToolTrace.Api.Common.Concurrency;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Domain.Common;
 using ToolTrace.Infrastructure.Auditing;
+using ToolTrace.Infrastructure.Identity;
 
 namespace ToolTrace.Api.Ui;
 
@@ -20,8 +21,9 @@ public sealed record UiResult<T>(T? Value, string? Error)
 
 /// <summary>
 /// Runs a feature handler for the signed-in user, doing what the API pipeline does for an endpoint: a DI scope of its own
-/// (a circuit lives for hours, a DbContext must not), the authorization policy, the request's validator, the actor for
-/// the change log, and the error mapping. Pages use the handlers only through this, in process (ADR-005).
+/// (a circuit lives for hours, a DbContext must not), the check that the session may go on, the authorization policy, the
+/// request's validator, the actor for the change log, and the error mapping. Pages use the handlers only through this, in
+/// process (ADR-005).
 /// </summary>
 public sealed partial class UiDispatcher(
     IServiceScopeFactory scopes,
@@ -30,6 +32,8 @@ public sealed partial class UiDispatcher(
     ILogger<UiDispatcher> logger)
 {
     public const string NotAllowed = "You are not allowed to do this.";
+
+    public const string SessionEnded = "Your account has changed, so this session has ended. Please sign in again.";
 
     public const string Conflict = "Someone else changed this at the same time. Reload and try again.";
 
@@ -52,19 +56,27 @@ public sealed partial class UiDispatcher(
         }
 
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
-        object validated = input ?? request;
-        if (scope.ServiceProvider.GetService(typeof(IValidator<>).MakeGenericType(validated.GetType())) is IValidator validator)
-        {
-            ValidationResult result = await validator.ValidateAsync(new ValidationContext<object>(validated));
-            if (!result.IsValid)
-            {
-                return new UiResult<TResponse>(default, string.Join(" ", result.Errors.Select(e => e.ErrorMessage).Distinct()));
-            }
-        }
-
         using IDisposable actor = ActorOverride.ActAs(user.GetUserId());
         try
         {
+            // The roles above are those of the sign-in; this notices when the account has lost them since.
+            if (!await scope.ServiceProvider.GetRequiredService<ISessionCheck>()
+                    .IsValidAsync(user.GetUserId(), SessionStamp.Of(user), CancellationToken.None))
+            {
+                return new UiResult<TResponse>(default, SessionEnded);
+            }
+
+            object validated = input ?? request;
+            if (scope.ServiceProvider.GetService(typeof(IValidator<>).MakeGenericType(validated.GetType())) is IValidator validator)
+            {
+                ValidationResult result = await validator.ValidateAsync(new ValidationContext<object>(validated));
+                if (!result.IsValid)
+                {
+                    return new UiResult<TResponse>(
+                        default, string.Join(" ", result.Errors.Select(e => e.ErrorMessage).Distinct()));
+                }
+            }
+
             IHandler<TRequest, TResponse> handler = scope.ServiceProvider.GetRequiredService<IHandler<TRequest, TResponse>>();
             return new UiResult<TResponse>(await handler.HandleAsync(request, CancellationToken.None), null);
         }

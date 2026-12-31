@@ -10,6 +10,8 @@ namespace ToolTrace.Infrastructure.Auditing;
 /// the Identity tables (password hashes, security stamps, login tokens), refresh tokens, the audit table itself (it
 /// would audit its own writes forever), and, as a second line of defence on audited entities, any column whose name
 /// says it holds secret material, plus binary columns such as rowversions.
+/// What an Admin does to an account is recorded all the same: whoever does it adds an <see cref="AccountAudit"/> row,
+/// which says only what a reader needs.
 /// </summary>
 public static class AuditExclusions
 {

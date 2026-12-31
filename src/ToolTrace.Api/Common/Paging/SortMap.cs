@@ -52,6 +52,14 @@ public sealed class SortMap<T>
     {
     }
 
+    /// <summary>The same, for an entity whose unique key is text (accounts).</summary>
+    /// <param name="defaultSort">The column used when the request names none; must be added with <see cref="Add"/>.</param>
+    /// <param name="tieBreaker">A unique key appended to every ordering.</param>
+    public SortMap(string defaultSort, Expression<Func<T, string>> tieBreaker)
+        : this(defaultSort, ThenByKey(tieBreaker), defaultDescending: false, tieBreakerFollowsDirection: false)
+    {
+    }
+
     private SortMap(
         string defaultSort,
         Func<IOrderedQueryable<T>, bool, IOrderedQueryable<T>> thenByTieBreaker,

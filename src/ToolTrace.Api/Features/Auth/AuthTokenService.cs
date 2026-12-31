@@ -58,7 +58,7 @@ public sealed class AuthTokenService(
         DateTime refreshExpires = Min(now.AddDays(jwt.RefreshTokenDays), FamilyEndsAtUtc(familyCreated, jwt));
 
         IList<string> roles = await userManager.GetRolesAsync(user);
-        AccessToken access = accessTokens.Create(user.Id, user.Email, roles);
+        AccessToken access = accessTokens.Create(user.Id, user.Email, roles, SessionStamp.Of(user.SecurityStamp));
 
         string refreshToken = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
         db.RefreshTokens.Add(new RefreshToken

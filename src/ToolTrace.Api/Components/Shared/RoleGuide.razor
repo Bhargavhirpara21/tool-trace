@@ -1,0 +1,10 @@
+@using ToolTrace.Domain.Users
+@* PRD §4.2 in one sentence per role, for whoever has to choose one. *@
+<dl class="facts">
+    <dt>@RoleNames.Operator</dt>
+    <dd>Sees tools, machines and orders; mounts and releases tools, records inspections, moves orders forward.</dd>
+    <dt>@RoleNames.Supervisor</dt>
+    <dd>Also adds and edits tools, machines and orders, and releases and completes orders.</dd>
+    <dt>@RoleNames.Admin</dt>
+    <dd>Also manages accounts, deletes machines and reads the audit log.</dd>
+</dl>

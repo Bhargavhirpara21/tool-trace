@@ -416,6 +416,35 @@ summary:focus-visible {
     color: #8c1d18;
 }
 
+.notice {
+    margin-bottom: 1rem;
+    padding: .6rem .9rem;
+    border: 1px solid #b5dfc3;
+    border-radius: 6px;
+    background: #eefaf2;
+    color: #14532d;
+}
+
+.notice > :first-child {
+    margin-top: 0;
+}
+
+.notice > :last-child {
+    margin-bottom: 0;
+}
+
+/* A start password: large, with letters and digits that are easy to tell apart. */
+.secret {
+    display: inline-block;
+    padding: .35rem .75rem;
+    border: 1px dashed #7fb393;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    font: 600 1.25rem/1.4 Consolas, "Cascadia Mono", Menlo, monospace;
+    user-select: all;
+}
+
 /* ---- badges and the wear meter ---- */
 
 .badge {
@@ -430,7 +459,7 @@ summary:focus-visible {
     vertical-align: middle;
 }
 
-.badge-available, .badge-running, .badge-completed, .badge-passed, .badge-healthy, .badge-created {
+.badge-available, .badge-running, .badge-completed, .badge-passed, .badge-healthy, .badge-created, .badge-active {
     background: #ddf3e4;
     color: #146c3c;
 }
@@ -455,7 +484,7 @@ summary:focus-visible {
     color: #8a5100;
 }
 
-.badge-urgent, .badge-failed, .badge-overdue, .badge-cancelled, .badge-deleted, .badge-unhealthy {
+.badge-urgent, .badge-failed, .badge-overdue, .badge-cancelled, .badge-deleted, .badge-unhealthy, .badge-deactivated {
     background: #fbdedc;
     color: #9b1c15;
 }

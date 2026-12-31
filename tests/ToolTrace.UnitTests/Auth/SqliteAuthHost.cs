@@ -101,6 +101,18 @@ public sealed class SqliteAuthHost : IAsyncDisposable
         return user.Id;
     }
 
+    /// <summary>The row audit entries of commands and seeders point to; the migrations add it to a real database.</summary>
+    public async Task AddSystemActorAsync()
+    {
+        await using AsyncServiceScope scope = CreateScope();
+        UserManager<ApplicationUser> users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        Assert.True((await users.CreateAsync(new ApplicationUser("system@tooltrace.invalid")
+        {
+            Id = WellKnownUserIds.System,
+            Email = "system@tooltrace.invalid",
+        })).Succeeded);
+    }
+
     /// <summary>Reads with a fresh context, outside any handler.</summary>
     public async Task<T> QueryAsync<T>(Func<ToolTraceDbContext, Task<T>> query)
     {

@@ -14,6 +14,12 @@ public static class UiSetup
     /// <summary>Picks the bearer token for <c>/api</c> and the cookie for everything else.</summary>
     public const string SchemeSelector = "ApiOrBrowser";
 
+    /// <summary>
+    /// How often an open page and a sign-in cookie are checked against the account. Short, so someone whose account was
+    /// deactivated is led to the sign-in page within a minute; it costs one small query per open page.
+    /// </summary>
+    public static readonly TimeSpan SessionCheckInterval = TimeSpan.FromMinutes(1);
+
     public static IServiceCollection AddToolTraceUi(this IServiceCollection services, IHostEnvironment environment)
     {
         // A circuit gets the data its page was prerendered with ([PersistentState]) back from the browser in one message.
@@ -46,9 +52,10 @@ public static class UiSetup
                 options.ExpireTimeSpan = TimeSpan.FromHours(8);
                 options.SlidingExpiration = true;
 
-                // Re-checks the security stamp, so a password change or a removed account ends the session.
+                // Re-checks the security stamp, so a new password, another role or a deactivation ends the session.
                 options.Events.OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync;
             });
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = SessionCheckInterval);
 
         // AddApiAuthentication made the bearer scheme the default; with a UI the path decides instead.
         services.Configure<AuthenticationOptions>(options => options.DefaultScheme = SchemeSelector);
