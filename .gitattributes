@@ -11,3 +11,5 @@
 *.jpg binary
 *.pdf binary
 *.dxf binary
+*.xlsx binary
+*.xls binary
