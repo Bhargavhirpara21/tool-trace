@@ -14,7 +14,7 @@ public sealed class ListQueryTests(SqlServerApp app)
         [
             "/api/v1/tools?type=EndMill&status=Available&q=mill",
             "/api/v1/machines?type=Mill&status=Running&q=M",
-            "/api/v1/orders?status=Draft&machineId=1&priority=Normal&dueFrom=2026-01-01&dueTo=2027-12-31&overdueOnly=false",
+            "/api/v1/orders?status=Draft&machineId=1&priority=Normal&dueFrom=2026-01-01&dueTo=2027-12-31&overdueOnly=false&q=PO",
             "/api/v1/orders?overdueOnly=true",
             "/api/v1/tools/1/inspections",
             "/api/v1/tools/1/inspections?sort=measuredAtUtc",
