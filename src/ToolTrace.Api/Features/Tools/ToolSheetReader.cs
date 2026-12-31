@@ -180,7 +180,7 @@ public static partial class ToolSheetReader
                 number,
                 name ?? "",
                 type ?? OrDefault(ToolGaps.Type, ToolSheet.Type, defaults.Type),
-                diameter ?? 0,
+                diameter,
                 CoatingOf(Text(ToolSheet.Coating)),
                 wearLimit ?? OrDefault(ToolGaps.MaxWearLimit, ToolSheet.MaxWearLimit, defaults.MaxWearLimit) ?? 0,
                 bin ?? OrDefault(ToolGaps.StorageBin, ToolSheet.StorageBin, defaults.StorageBin) ?? "",
@@ -190,7 +190,8 @@ public static partial class ToolSheetReader
             Require(ToolSheet.ToolNumber, number.Length > 0);
             Require(ToolSheet.Name, name is not null);
             Require(ToolSheet.Type, tool.Type is not null);
-            Require(ToolSheet.DiameterMm, diameter is not null);
+            // As long as the type is not known, nobody can say whether the tool needs a diameter.
+            Require(ToolSheet.DiameterMm, diameter is not null || tool.Type is not { } known || !Tool.NeedsDiameter(known));
             Require(ToolSheet.MaxWearLimit, tool.MaxWearLimit != 0 || wearLimit is not null);
             Require(ToolSheet.StorageBin, tool.StorageBin.Length > 0);
 

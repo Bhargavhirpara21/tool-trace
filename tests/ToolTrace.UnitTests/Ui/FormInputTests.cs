@@ -45,6 +45,15 @@ public sealed class FormInputTests
     }
 
     [Fact]
+    public void A_holder_is_saved_without_a_diameter_and_not_with_a_zero()
+    {
+        ToolInput input = new() { ToolNumber = "OT-1", Name = "Collet chuck", Type = ToolType.Other, MaxWearLimit = 0.02m, StorageBin = "F-01" };
+
+        Assert.Equal(new CreateToolRequest("OT-1", "Collet chuck", ToolType.Other, null, null, 0.02m, "F-01"), input.ToCreateRequest());
+        Assert.Null(input.ToUpdateRequest().DiameterMm);
+    }
+
+    [Fact]
     public void An_empty_field_is_refused_by_the_validator_and_not_by_an_exception()
     {
         Assert.False(new CreateToolValidator().Validate(new ToolInput().ToCreateRequest()).IsValid);

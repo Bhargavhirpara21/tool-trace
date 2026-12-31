@@ -16,7 +16,7 @@ public class DemoDatasetTests
     public void Has_the_documented_demo_scale()
     {
         Assert.Equal(8, _data.Machines.Count);
-        Assert.Equal(30, _data.Tools.Count);
+        Assert.Equal(33, _data.Tools.Count);
         Assert.Equal(20, _data.Orders.Count);
         Assert.NotEmpty(_data.Inspections);
     }
@@ -34,6 +34,14 @@ public class DemoDatasetTests
     {
         Assert.Equal(Enum.GetValues<ToolType>().Order(), _data.Tools.Select(t => t.Type).Distinct().Order());
         Assert.Equal(Enum.GetValues<ToolStatus>().Order(), _data.Tools.Select(t => t.Status).Distinct().Order());
+    }
+
+    /// <summary>The demo shows both: a tool of the type Other with a diameter and one without.</summary>
+    [Fact]
+    public void Only_tools_of_the_type_other_are_without_a_diameter()
+    {
+        Assert.Equal([ToolType.Other], _data.Tools.Where(t => t.DiameterMm is null).Select(t => t.Type).Distinct());
+        Assert.Contains(_data.Tools, t => t.Type == ToolType.Other && t.DiameterMm is not null);
     }
 
     [Fact]

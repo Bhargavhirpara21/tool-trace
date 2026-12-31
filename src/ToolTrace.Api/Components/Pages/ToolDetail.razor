@@ -51,7 +51,7 @@ else
                 <dt>Type</dt>
                 <dd>@Labels.Of(tool.Type)</dd>
                 <dt>Diameter</dt>
-                <dd>@Labels.Diameter(tool.DiameterMm) mm</dd>
+                <dd>@(tool.DiameterMm is null ? "None" : $"{Labels.Diameter(tool.DiameterMm)} mm")</dd>
                 <dt>Coating</dt>
                 <dd>@(tool.Coating ?? "None")</dd>
                 <dt>Storage bin</dt>

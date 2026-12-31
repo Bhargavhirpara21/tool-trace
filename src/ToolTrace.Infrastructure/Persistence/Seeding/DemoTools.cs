@@ -4,8 +4,8 @@ using ToolTrace.Domain.Tools;
 namespace ToolTrace.Infrastructure.Persistence.Seeding;
 
 /// <summary>
-/// The 30 demo tools: six of each type, every status represented. Inserted in this order, so on a fresh
-/// database EM-0001 gets Id 1 … TP-0006 gets Id 30. Worn tools have <c>CurrentWear ≥ MaxWearLimit</c> (FR-2.4).
+/// The 33 demo tools: six of each cutting type and three others, every status represented. Inserted in this order, so on
+/// a fresh database EM-0001 gets Id 1 … OT-0003 gets Id 33. Worn tools have <c>CurrentWear ≥ MaxWearLimit</c> (FR-2.4).
 /// </summary>
 internal static class DemoTools
 {
@@ -45,9 +45,13 @@ internal static class DemoTools
         Tool("TP-0004", "Machine tap M12 spiral flute", ToolType.Tap, 12.000m, "TiN", 0.100m, 0.104m, ToolStatus.Worn, "E-04"),
         Tool("TP-0005", "Thread former M5", ToolType.Tap, 5.000m, "TiCN", 0.100m, 0.000m, ToolStatus.Available, "E-05"),
         Tool("TP-0006", "Machine tap M16 spiral point", ToolType.Tap, 16.000m, null, 0.100m, 0.015m, ToolStatus.Available, "E-06"),
+
+        Tool("OT-0001", "Countersink 90° 16.5 mm", ToolType.Other, 16.500m, "TiN", 0.200m, 0.000m, ToolStatus.Available, "F-01"),
+        Tool("OT-0002", "External turning tool PCLNR 2525M12", ToolType.Other, null, null, 0.200m, 0.000m, ToolStatus.Available, "F-02"),
+        Tool("OT-0003", "Collet chuck ER32 HSK-A63", ToolType.Other, null, null, 0.020m, 0.000m, ToolStatus.Available, "F-03"),
     ];
 
-    private static Tool Tool(string number, string name, ToolType type, decimal diameterMm, string? coating,
+    private static Tool Tool(string number, string name, ToolType type, decimal? diameterMm, string? coating,
         decimal maxWear, decimal currentWear, ToolStatus status, string bin) => new()
         {
             ToolNumber = number,
@@ -62,6 +66,9 @@ internal static class DemoTools
 
             // Invented names: the demo says nothing about a real manufacturer. Catalogue number and size, as suppliers do.
             Manufacturer = type == ToolType.Insert ? "Beispiel Hartmetall" : "Muster Werkzeuge",
-            ArticleNumber = string.Create(CultureInfo.InvariantCulture, $"{1010 + (int)type * 100} {diameterMm:0.0##}"),
+            // Without a size there is none.
+            ArticleNumber = diameterMm is null
+                ? null
+                : string.Create(CultureInfo.InvariantCulture, $"{1010 + (int)type * 100} {diameterMm:0.0##}"),
         };
 }

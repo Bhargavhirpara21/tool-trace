@@ -26,8 +26,8 @@
         <input maxlength="32" required @bind="Input.StorageBin" />
     </label>
     <label>
-        Diameter (mm)
-        <input type="number" step="0.001" min="0.001" max="@ToolDetailsRules.MaxMillimetres" required @bind="Input.DiameterMm" />
+        @(NeedsDiameter ? "Diameter (mm)" : "Diameter (mm, optional)")
+        <input type="number" step="0.001" min="0.001" max="@ToolDetailsRules.MaxMillimetres" required="@NeedsDiameter" @bind="Input.DiameterMm" />
     </label>
     <label>
         Wear limit (mm)
@@ -55,4 +55,7 @@
 
     [Parameter]
     public bool IsNew { get; set; }
+
+    // Most tools have one, so the form asks for it as long as no type is chosen.
+    private bool NeedsDiameter => Input.Type is not { } type || Tool.NeedsDiameter(type);
 }

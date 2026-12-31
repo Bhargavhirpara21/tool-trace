@@ -211,6 +211,7 @@ public sealed partial class WebUiTests(SqlServerApp app)
     public async Task Every_page_renders_on_the_server()
     {
         int toolId = await app.QueryAsync(db => db.Tools.Where(t => t.ToolNumber == "DR-0001").Select(t => t.Id).SingleAsync());
+        int holderId = await app.QueryAsync(db => db.Tools.Where(t => t.ToolNumber == "OT-0003").Select(t => t.Id).SingleAsync());
         int machineId = await app.QueryAsync(db => db.Machines.Where(m => m.MachineNumber == "M-01").Select(m => m.Id).SingleAsync());
         int draftId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.Status == OrderStatus.Draft).Select(o => o.Id).FirstAsync());
         int completedId = await app.QueryAsync(db => db.ProductionOrders.Where(o => o.Status == OrderStatus.Completed).Select(o => o.Id).FirstAsync());
@@ -229,6 +230,10 @@ public sealed partial class WebUiTests(SqlServerApp app)
             ("/tools/new", "Add tool"),
             ($"/tools/new?copy={toolId}", "Filled in like DR-0001"),
             ($"/tools/{toolId}/edit", "Edit DR-0001"),
+            ($"/tools/{toolId}/edit", "Diameter (mm)"),
+            ("/tools?type=Other&sort=diameterMm", "OT-0003"),
+            ($"/tools/{holderId}", "Collet chuck ER32 HSK-A63"),
+            ($"/tools/{holderId}/edit", "Diameter (mm, optional)"),
             ("/tools/import", "Import a tool list"),
             ("/tools?q=1&status=Worn&sort=-name", "href=\"/tools/export?q=1&amp;status=Worn&amp;sort=-name\""),
             ("/tools/999999/edit", "Tool not found"),

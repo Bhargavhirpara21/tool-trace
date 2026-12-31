@@ -35,8 +35,32 @@ public sealed class InventoryValidatorTests
         Assert.True(new CreateToolValidator().Validate(ValidTool with { DiameterMm = 999.999m }).IsValid);
 
     [Fact]
+    public void Only_a_tool_of_the_type_other_can_be_without_a_diameter()
+    {
+        Assert.All(Enum.GetValues<ToolType>(), type =>
+        {
+            ValidationResult result = new CreateToolValidator().Validate(ValidTool with { Type = type, DiameterMm = null });
+
+            Assert.Equal(type == ToolType.Other ? [] : ["DiameterMm: Only a tool of the type Other can be without a diameter."],
+                result.Errors.Select(error => $"{error.PropertyName}: {error.ErrorMessage}"));
+        });
+    }
+
+    [Fact]
+    public void A_diameter_that_is_there_has_to_be_right_for_every_type() =>
+        AssertInvalid(new CreateToolValidator().Validate(ValidTool with { Type = ToolType.Other, DiameterMm = 0 }), "DiameterMm");
+
+    [Fact]
     public void A_tool_without_type_is_rejected_rather_than_defaulted() =>
         AssertInvalid(new CreateToolValidator().Validate(ValidTool with { Type = null }), "Type");
+
+    [Fact]
+    public void Without_a_type_nobody_asks_for_the_diameter()
+    {
+        ValidationResult result = new CreateToolValidator().Validate(ValidTool with { Type = null, DiameterMm = null });
+
+        Assert.Equal("Type", Assert.Single(result.Errors).PropertyName);
+    }
 
     [Fact]
     public void An_undefined_tool_type_is_rejected() =>

@@ -7,7 +7,7 @@ using ToolTrace.Domain.Machines;
 
 namespace ToolTrace.Domain.Tools;
 
-/// <summary>A physical cutting tool in inventory (PRD §5.1).</summary>
+/// <summary>A physical tool in inventory (PRD §5.1): a cutting tool, or something it needs, such as a holder.</summary>
 public class Tool : ISoftDeletable
 {
     public int Id { get; set; }
@@ -19,7 +19,8 @@ public class Tool : ISoftDeletable
 
     public ToolType Type { get; set; }
 
-    public decimal DiameterMm { get; set; }
+    /// <summary>The cutting diameter; null for a tool that has none (<see cref="NeedsDiameter"/>).</summary>
+    public decimal? DiameterMm { get; set; }
 
     /// <summary>Surface coating such as TiAlN; null for uncoated tools.</summary>
     public string? Coating { get; set; }
@@ -60,6 +61,12 @@ public class Tool : ISoftDeletable
     public ICollection<InspectionRecord> Inspections { get; } = [];
 
     public ICollection<Document> Documents { get; } = [];
+
+    /// <summary>
+    /// Whether a tool of this type has to have a diameter: the size it cuts, or the inscribed circle of an insert. A
+    /// holder or a turning tool has none, and a made-up number would be worse than nothing.
+    /// </summary>
+    public static bool NeedsDiameter(ToolType type) => type != ToolType.Other;
 
     /// <summary>
     /// FR-2.3: whether this tool may move to <paramref name="target"/>. Whether the tool holds an open assignment is a
