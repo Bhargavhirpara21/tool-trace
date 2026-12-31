@@ -183,8 +183,9 @@ public sealed class LoginHandlerTests
             await LoginAsync(host, "Wrong123!");
         }
 
-        // Five minutes later: move the stored lockout end into the past.
-        DateTimeOffset past = DateTimeOffset.UtcNow.AddSeconds(-1);
+        // Five minutes later: move the stored lockout end into the past, as seen by the host's clock. That clock does
+        // not tick, so the real time would still be "later" than now whenever the sign-ins above took over a second.
+        DateTimeOffset past = host.Clock.GetUtcNow().AddSeconds(-1);
         await host.QueryAsync(db => db.Users.Where(u => u.Id == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, past)));
 
