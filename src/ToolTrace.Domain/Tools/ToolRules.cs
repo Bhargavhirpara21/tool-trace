@@ -29,4 +29,7 @@ public static class ToolRules
 
     /// <summary>A retired tool is out of service for good: nothing more is recorded on it.</summary>
     public const string Retired = "Tool.Retired";
+
+    /// <summary>FR-11.4: the uploaded file is no tool list, or it cannot be read.</summary>
+    public const string UnusableList = "Tool.UnusableList";
 }

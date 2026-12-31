@@ -42,28 +42,36 @@ public sealed class ListToolsValidator : PagedQueryValidator<ListToolsRequest, T
 /// </summary>
 public sealed class ListToolsHandler(ToolTraceDbContext db) : IHandler<ListToolsRequest, PagedResult<ToolResponse>>
 {
-    public Task<PagedResult<ToolResponse>> HandleAsync(ListToolsRequest request, CancellationToken cancellationToken)
+    public Task<PagedResult<ToolResponse>> HandleAsync(ListToolsRequest request, CancellationToken cancellationToken) =>
+        db.Tools
+            .Matching(request.Type, request.Status, request.Search)
+            .ToPagedResultAsync(request, ToolSorts.Map, ToolResponse.Projection, cancellationToken);
+}
+
+/// <summary>The filters of the tool list. The export takes the same ones, so the file holds what the page shows.</summary>
+public static class ToolFilters
+{
+    public static IQueryable<Tool> Matching(
+        this IQueryable<Tool> tools, ToolType? type, ToolStatus? status, string? search)
     {
-        IQueryable<Tool> tools = db.Tools;
-
-        if (request.Type is { } type)
+        if (type is { } wantedType)
         {
-            tools = tools.Where(tool => tool.Type == type);
+            tools = tools.Where(tool => tool.Type == wantedType);
         }
 
-        if (request.Status is { } status)
+        if (status is { } wantedStatus)
         {
-            tools = tools.Where(tool => tool.Status == status);
+            tools = tools.Where(tool => tool.Status == wantedStatus);
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Search))
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            string search = request.Search.Trim();
-            tools = tools.Where(tool => tool.Name.Contains(search) || tool.ToolNumber.Contains(search)
-                || tool.ArticleNumber!.Contains(search));
+            string text = search.Trim();
+            tools = tools.Where(tool => tool.Name.Contains(text) || tool.ToolNumber.Contains(text)
+                || tool.ArticleNumber!.Contains(text));
         }
 
-        return tools.ToPagedResultAsync(request, ToolSorts.Map, ToolResponse.Projection, cancellationToken);
+        return tools;
     }
 }
 
