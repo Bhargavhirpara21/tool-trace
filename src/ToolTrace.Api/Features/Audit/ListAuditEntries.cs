@@ -7,6 +7,7 @@ using ToolTrace.Api.Common.Auth;
 using ToolTrace.Api.Common.Handlers;
 using ToolTrace.Api.Common.Paging;
 using ToolTrace.Domain.Auditing;
+using ToolTrace.Domain.Common;
 using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Persistence;
 
@@ -19,8 +20,8 @@ namespace ToolTrace.Api.Features.Audit;
 /// <param name="EntityType">Only changes to this kind of thing, e.g. <c>Tool</c>.</param>
 /// <param name="EntityId">Only changes to the thing with this id (use it together with entityType).</param>
 /// <param name="UserId">Only changes made by this user.</param>
-/// <param name="From">Only changes on or after this day (UTC).</param>
-/// <param name="To">Only changes on or before this day (UTC).</param>
+/// <param name="From">Only changes on or after this day, in the company's time zone.</param>
+/// <param name="To">Only changes on or before this day, in the company's time zone.</param>
 public sealed record ListAuditEntriesRequest(
     [property: FromQuery(Name = "page")] int? Page = null,
     [property: FromQuery(Name = "pageSize")] int? PageSize = null,
@@ -55,7 +56,7 @@ public sealed class ListAuditEntriesValidator : PagedQueryValidator<ListAuditEnt
 /// FR-9.2: the change log, filtered and paged. The date filters compare the stored instant against day boundaries
 /// (never a function on the column), so the timestamp indexes stay usable.
 /// </summary>
-public sealed class ListAuditEntriesHandler(ToolTraceDbContext db)
+public sealed class ListAuditEntriesHandler(ToolTraceDbContext db, IClock clock)
     : IHandler<ListAuditEntriesRequest, PagedResult<AuditEntryResponse>>
 {
     public async Task<PagedResult<AuditEntryResponse>> HandleAsync(
@@ -83,13 +84,13 @@ public sealed class ListAuditEntriesHandler(ToolTraceDbContext db)
 
         if (request.From is { } from)
         {
-            DateTime start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            DateTime start = clock.StartOf(from);
             entries = entries.Where(entry => entry.TimestampUtc >= start);
         }
 
         if (request.To is { } to)
         {
-            DateTime end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            DateTime end = clock.StartOf(to.AddDays(1));
             entries = entries.Where(entry => entry.TimestampUtc < end);
         }
 

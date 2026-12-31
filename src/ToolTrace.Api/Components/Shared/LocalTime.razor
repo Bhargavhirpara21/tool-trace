@@ -1,0 +1,12 @@
+@inject IClock Clock
+
+<time datetime="@Utc.ToString("u", CultureInfo.InvariantCulture)" title="@Labels.Time(Utc, TimeZoneInfo.Utc) UTC">@Labels.Time(Utc, Clock.TimeZone)</time>
+
+@code {
+    /// <summary>
+    /// An instant, shown as a clock at the company shows it. The tooltip has it in UTC: when the clocks go back in
+    /// autumn, one hour comes twice.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public DateTime Utc { get; set; }
+}

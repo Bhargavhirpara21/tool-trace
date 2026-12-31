@@ -71,7 +71,7 @@ else
             {
                 <p>
                     On <a href="machines/@current.MachineId">@current.MachineNumber</a>
-                    since @Labels.Time(current.AssignedAtUtc), mounted by @NameOf(current.AssignedByUserId).
+                    since <LocalTime Utc="current.AssignedAtUtc" />, mounted by @NameOf(current.AssignedByUserId).
                 </p>
                 <button type="button" class="btn" disabled="@Blocked" @onclick="ReleaseAsync">Release from machine</button>
             }
@@ -171,7 +171,7 @@ else
                 @foreach (InspectionResponse inspection in Data.Inspections?.Items ?? [])
                 {
                     <tr @key="inspection.Id">
-                        <td class="nowrap">@Labels.Time(inspection.MeasuredAtUtc)</td>
+                        <td class="nowrap"><LocalTime Utc="inspection.MeasuredAtUtc" /></td>
                         <td class="num">@Labels.Millimetres(inspection.MeasuredWear)</td>
                         <td>
                             <span class="badge @(inspection.Passed ? "badge-passed" : "badge-failed")">
@@ -206,8 +206,17 @@ else
                 {
                     <tr @key="assignment.Id">
                         <td><a href="machines/@assignment.MachineId">@assignment.MachineNumber</a></td>
-                        <td class="nowrap">@Labels.Time(assignment.AssignedAtUtc)</td>
-                        <td class="nowrap">@(assignment.ReleasedAtUtc is { } released ? Labels.Time(released) : "Still mounted")</td>
+                        <td class="nowrap"><LocalTime Utc="assignment.AssignedAtUtc" /></td>
+                        <td class="nowrap">
+                            @if (assignment.ReleasedAtUtc is { } released)
+                            {
+                                <LocalTime Utc="released" />
+                            }
+                            else
+                            {
+                                <span>Still mounted</span>
+                            }
+                        </td>
                         <td>@NameOf(assignment.AssignedByUserId)</td>
                     </tr>
                 }

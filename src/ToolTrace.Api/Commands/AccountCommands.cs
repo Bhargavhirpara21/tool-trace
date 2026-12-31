@@ -24,7 +24,7 @@ public static class ExitCodes
     /// <summary>The demo data is refused outside Development and Demo.</summary>
     public const int SeedRefused = 3;
 
-    /// <summary>A command could not do its work; nothing was changed for the account.</summary>
+    /// <summary>A command could not do its work, and said why; nothing was changed for the account.</summary>
     public const int NotDone = 4;
 }
 

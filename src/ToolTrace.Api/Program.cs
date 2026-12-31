@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+using System.Data.Common;
 using ToolTrace.Api.Commands;
 using ToolTrace.Api.Common;
 using ToolTrace.Api.Common.Auth;
@@ -45,12 +45,20 @@ if (builder.Environment.IsEnvironment(SeedEnvironments.Demo))
 // 2. DI registrations: tell the container what exists. Nothing runs yet.
 builder.Services.AddApiPlatform();
 builder.Services.AddApiAuthentication(builder.Configuration);
-builder.Services.AddToolTraceUi(builder.Environment);
+builder.Services.AddToolTraceUi(builder.Configuration, builder.Environment);
 builder.Services.AddReadinessChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 // 3. Build: freeze configuration and services into the host that owns Kestrel.
 WebApplication app = builder.Build();
+
+// Fail fast, before anything is written. ValidateOnStart would also catch a bad signing key, but only after migration
+// and seeding.
+if (!app.Services.HasValidSettings(app.Logger, forCommand: commandLine.Command is not null))
+{
+    await app.DisposeAsync();
+    return ExitCodes.CannotStart;
+}
 
 // A command does its work without starting Kestrel, then the process ends with an exit code (ExitCodes).
 if (commandLine.Command is { } command)
@@ -60,20 +68,6 @@ if (commandLine.Command is { } command)
     // Disposing the host flushes the console logger, so its last lines are on screen before the process exits.
     await app.DisposeAsync();
     return exitCode;
-}
-
-// Fail fast, before migrating anything: the API cannot issue or validate a token without a valid signing key (NFR-1).
-// ValidateOnStart would also catch it, but only after migration and seeding. The commands above never need it.
-try
-{
-    _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
-}
-catch (OptionsValidationException exception)
-{
-    app.Logger.LogCritical("Invalid JWT configuration, the API will not start: {Failures}",
-        string.Join(" ", exception.Failures));
-    await app.DisposeAsync();
-    return ExitCodes.CannotStart;
 }
 
 // D-06 / ADR-006: in Development and Demo the app migrates its own database at startup.
@@ -101,20 +95,37 @@ return ExitCodes.Done;
 
 static async Task<int> RunCommandAsync(WebApplication app, Command command)
 {
-    switch (command)
+    try
     {
-        case SetupCommand setup:
-            return await app.Services.SetUpAsync(setup, Console.Out, Console.Error, app.Logger);
+        switch (command)
+        {
+            case SetupCommand setup:
+                return await app.Services.SetUpAsync(setup, Console.Out, Console.Error, app.Logger);
 
-        case ResetPasswordCommand reset:
-            return await app.Services.ResetPasswordAsync(reset, Console.Out, Console.Error);
+            case ResetPasswordCommand reset:
+                return await app.Services.ResetPasswordAsync(reset, Console.Out, Console.Error);
 
-        case SeedCommand seed:
-            await app.Services.MigrateDatabaseAsync(app.Logger);
-            await app.Services.SeedDatabaseAsync(seed.Dataset, app.Logger);
-            return ExitCodes.Done;
+            case SeedCommand seed:
+                await app.Services.MigrateDatabaseAsync(app.Logger);
+                await app.Services.SeedDatabaseAsync(seed.Dataset, app.Logger);
+                return ExitCodes.Done;
 
-        default:
-            throw new InvalidOperationException($"No task for the command {command.GetType().Name}.");
+            default:
+                throw new InvalidOperationException($"No task for the command {command.GetType().Name}.");
+        }
+    }
+    catch (Exception exception) when (FindDatabaseFailure(exception) is { } failure)
+    {
+        // Whoever typed the command needs the reason, not the place in the source code.
+        await Console.Error.WriteLineAsync($"The database does not answer, or it refuses: {failure.Message}");
+        return ExitCodes.NotDone;
     }
 }
+
+// EF Core wraps the failure when it has given up trying again.
+static DbException? FindDatabaseFailure(Exception? exception) => exception switch
+{
+    null => null,
+    DbException failure => failure,
+    _ => FindDatabaseFailure(exception.InnerException),
+};

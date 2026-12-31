@@ -75,7 +75,7 @@ else
                         <td>@tool.Name</td>
                         <td><WearMeter Wear="tool.CurrentWear" Limit="tool.MaxWearLimit" /></td>
                         <td><StatusBadge Value="tool.Status" /></td>
-                        <td class="nowrap">@Labels.Time(tool.AssignedAtUtc)</td>
+                        <td class="nowrap"><LocalTime Utc="tool.AssignedAtUtc" /></td>
                         <td>
                             <button type="button" class="btn btn-small" disabled="@Blocked" @onclick="() => ReleaseAsync(tool)">
                                 Release
@@ -143,8 +143,17 @@ else
                                 <a href="tools/@assignment.ToolId">@assignment.ToolNumber</a>
                             }
                         </td>
-                        <td class="nowrap">@Labels.Time(assignment.AssignedAtUtc)</td>
-                        <td class="nowrap">@(assignment.ReleasedAtUtc is { } released ? Labels.Time(released) : "Still mounted")</td>
+                        <td class="nowrap"><LocalTime Utc="assignment.AssignedAtUtc" /></td>
+                        <td class="nowrap">
+                            @if (assignment.ReleasedAtUtc is { } released)
+                            {
+                                <LocalTime Utc="released" />
+                            }
+                            else
+                            {
+                                <span>Still mounted</span>
+                            }
+                        </td>
                         <td>@NameOf(assignment.AssignedByUserId)</td>
                     </tr>
                 }

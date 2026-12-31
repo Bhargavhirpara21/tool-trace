@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ToolTrace.Api.Features.Auth;
+using ToolTrace.Domain.Common;
 using ToolTrace.Infrastructure.Persistence;
 using ToolTrace.Infrastructure.Persistence.Seeding;
 
@@ -29,6 +30,9 @@ public sealed class SqlServerApp : IAsyncLifetime
     public WebApplicationFactory<Program> Factory =>
         _factory ?? throw new InvalidOperationException($"Set {SqlServerFactAttribute.Variable} to run these tests.");
 
+    /// <summary>The day it is at the company, which is not always the day in UTC.</summary>
+    public DateOnly Today => Factory.Services.GetRequiredService<IClock>().Today();
+
     public Task InitializeAsync()
     {
         if (SqlServerFactAttribute.Server is not { } server)
@@ -45,6 +49,9 @@ public sealed class SqlServerApp : IAsyncLifetime
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:ToolTraceDb", database);
             builder.UseSetting("Jwt:SigningKey", "test-only-signing-key-for-the-sql-server-tests-0123456789abcdef");
+
+            // Not UTC, and the same wherever the tests run.
+            builder.UseSetting("Company:TimeZone", "Europe/Berlin");
 
             // Every test signs in from the same address; the limit has its own tests without a database.
             builder.UseSetting("RateLimiting:Auth:TokenLimit", "100000");

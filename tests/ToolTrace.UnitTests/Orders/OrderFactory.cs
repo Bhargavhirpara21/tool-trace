@@ -16,6 +16,8 @@ internal sealed class FixedClock(DateTime utcNow) : IClock
     }
 
     public DateTime UtcNow { get; } = utcNow;
+
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Utc;
 }
 
 /// <summary>Builders for orders and transition inputs whose guards are satisfied unless a test says otherwise.</summary>

@@ -68,7 +68,7 @@ else
                 @if (order.StatusChangedAtUtc is { } changed)
                 {
                     <dt>@Labels.Of(order.Status) since</dt>
-                    <dd>@Labels.Time(changed)</dd>
+                    <dd><LocalTime Utc="changed" /></dd>
                 }
                 @if (order.RejectionNote is not null)
                 {

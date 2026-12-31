@@ -4,8 +4,10 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
+using ToolTrace.Domain.Auditing;
 using ToolTrace.Domain.Orders;
 using ToolTrace.Domain.Tools;
 using ToolTrace.Domain.Users;
@@ -265,6 +267,34 @@ public sealed partial class WebUiTests(SqlServerApp app)
     }
 
     [SqlServerFact]
+    public async Task Times_and_days_are_those_of_the_company()
+    {
+        // Half past eleven in the evening in UTC is half past one on the next day in Berlin, in summer.
+        string record = TestData.Number("R");
+        await app.QueryAsync(db =>
+        {
+            db.AuditEntries.Add(new AuditEntry
+            {
+                EntityType = nameof(Tool),
+                EntityId = record,
+                Action = AuditAction.Updated,
+                UserId = WellKnownUserIds.System,
+                TimestampUtc = new DateTime(2020, 6, 30, 23, 30, 0, DateTimeKind.Utc),
+            });
+            return db.SaveChangesAsync();
+        });
+        using HttpClient browser = Browser();
+        using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Admin.Email);
+
+        string thatDay = await browser.GetStringAsync(Relative($"/audit?entityId={record}&from=2020-07-01&to=2020-07-01"));
+        string theDayBefore = await browser.GetStringAsync(Relative($"/audit?entityId={record}&to=2020-06-30"));
+
+        Assert.Contains("title=\"2020-06-30 23:30 UTC\">2020-07-01 01:30</time>", thatDay, StringComparison.Ordinal);
+        Assert.Contains("No entry matches.", theDayBefore, StringComparison.Ordinal);
+        Assert.Contains("time zone Europe/Berlin", await browser.GetStringAsync(Relative("/status")), StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
     public async Task The_tools_of_the_list_can_be_downloaded_as_a_workbook()
     {
         using HttpClient browser = Browser();
@@ -339,6 +369,36 @@ public sealed partial class WebUiTests(SqlServerApp app)
     }
 
     [SqlServerFact]
+    public async Task A_new_version_in_another_folder_signs_nobody_out()
+    {
+        DirectoryInfo server = Directory.CreateTempSubdirectory("tooltrace-server-");
+        try
+        {
+            string cookie;
+            await using (WebApplicationFactory<Program> before = InstalledIn(server, "version-1"))
+            {
+                using HttpClient browser = before.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+                using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Operator.Email);
+                cookie = signedIn.Headers.GetValues("Set-Cookie")
+                    .Single(value => value.StartsWith("ToolTrace.Auth=", StringComparison.Ordinal)).Split(';')[0];
+            }
+
+            await using WebApplicationFactory<Program> after = InstalledIn(server, "version-2");
+            using HttpClient returning = after.CreateClient(
+                new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            returning.DefaultRequestHeaders.Add("Cookie", cookie);
+            using HttpResponseMessage page = await returning.GetAsync(Relative("/tools"));
+
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            Assert.Contains(DemoUsers.Operator.Email, await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            server.Delete(recursive: true);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Too_many_attempts_lead_back_to_the_form_with_a_sentence()
     {
         await using WebApplicationFactory<Program> strict = app.Factory.WithWebHostBuilder(builder => builder
@@ -375,6 +435,19 @@ public sealed partial class WebUiTests(SqlServerApp app)
     /// <summary>A client that keeps cookies and shows redirects instead of following them.</summary>
     private HttpClient Browser() =>
         app.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+    /// <summary>The application as it is published into a folder of its own, next to the one that keeps the keys.</summary>
+    private WebApplicationFactory<Program> InstalledIn(DirectoryInfo server, string folder)
+    {
+        const string settings = "appsettings.json";
+        string contentRoot = server.CreateSubdirectory(folder).FullName;
+        string original = app.Factory.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath;
+        File.Copy(Path.Combine(original, settings), Path.Combine(contentRoot, settings));
+
+        return app.Factory.WithWebHostBuilder(builder => builder
+            .UseContentRoot(contentRoot)
+            .UseSetting("DataProtection:KeysFolder", Path.Combine(server.FullName, "keys")));
+    }
 
     private static async Task<string> FormTokenAsync(HttpClient browser, string page) =>
         TokenField().Match(await browser.GetStringAsync(Relative(page))).Groups[1].Value;

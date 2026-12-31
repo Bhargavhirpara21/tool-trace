@@ -75,11 +75,11 @@ else
                         <td class="muted">
                             @if (user.DeactivatedAtUtc is { } since)
                             {
-                                <span>Since @Labels.Time(since)</span>
+                                <span>Since <LocalTime Utc="since" /></span>
                             }
                             else if (user.LockedUntilUtc is { } until)
                             {
-                                <span>Locked after wrong passwords until @Labels.Time(until.UtcDateTime)</span>
+                                <span>Locked after wrong passwords until <LocalTime Utc="until.UtcDateTime" /></span>
                             }
                             else if (user.MustChangePassword)
                             {

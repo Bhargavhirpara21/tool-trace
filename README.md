@@ -47,7 +47,7 @@ Outside `Development` the application starts empty, creates no demo accounts and
 dotnet publish src/ToolTrace.Api -c Release -o publish
 cd publish
 
-# In the environment of the server: ConnectionStrings__ToolTraceDb and Jwt__SigningKey
+# After the settings below are in the environment of the server:
 dotnet ToolTrace.Api.dll setup --admin-email you@company.example
 dotnet ToolTrace.Api.dll --urls http://localhost:5080
 ```
@@ -57,6 +57,19 @@ dotnet ToolTrace.Api.dll --urls http://localhost:5080
 Other computers must reach the application over HTTPS, for example through a reverse proxy (then also set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`). Over plain HTTP a browser only stays signed in on the server itself.
 
 If nobody can sign in as an administrator any more, `dotnet ToolTrace.Api.dll reset-password --email <address>` makes a new start password.
+
+### Settings
+
+The application reads them from environment variables. Only the first two are required. If one of them cannot be right, the application does not start and says why. If only the database does not answer, it starts all the same, and its log and the **Status** page say so.
+
+| Variable | What it is for |
+|---|---|
+| `ConnectionStrings__ToolTraceDb` | The SQL Server database |
+| `Jwt__SigningKey` | At least 32 random characters. The API signs its access tokens with them. |
+| `Company__TimeZone` | The time zone of the company, for example `Europe/Berlin`. The pages show times in it, and at midnight there an order becomes overdue. Without it the time zone of the server counts, which in a container usually is UTC. |
+| `DataProtection__KeysFolder` | The full path of a folder for the keys that protect the sign-ins, for example `C:\ProgramData\ToolTrace\keys`. Without it they are in the profile of the account that runs the application. A container loses them there, and everybody has to sign in again after an update: give it a folder on a volume. Only the account of the application should be able to read the folder, because outside Windows the keys are not encrypted. |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` behind a reverse proxy |
+| `Accounts__SelfRegistration` | `true` lets anyone who reaches the API create an Operator account. Normally off. |
 
 ## Build and test
 
