@@ -7,8 +7,10 @@ using Microsoft.EntityFrameworkCore;
 using ToolTrace.Api.Features.Users;
 using ToolTrace.Api.Ui;
 using ToolTrace.Domain.Orders;
+using ToolTrace.Domain.Tools;
 using ToolTrace.Domain.Users;
 using ToolTrace.Infrastructure.Persistence.Seeding;
+using ToolTrace.Infrastructure.Spreadsheets;
 
 namespace ToolTrace.IntegrationTests;
 
@@ -156,6 +158,8 @@ public sealed partial class WebUiTests(SqlServerApp app)
         string tools = await browser.GetStringAsync(Relative("/tools"));
         Assert.DoesNotContain("DR-0001", tools, StringComparison.Ordinal);
         Assert.Contains(UiDispatcher.SessionEnded, tools, StringComparison.Ordinal);
+        using HttpResponseMessage export = await browser.GetAsync(Relative("/tools/export"));
+        Assert.Equal("/login", export.Headers.Location!.OriginalString);
 
         using HttpResponseMessage again = await SignInAsync(browser, email, own);
         Assert.Equal("/login?error=deactivated&returnUrl=%2F", again.Headers.Location!.OriginalString);
@@ -180,7 +184,12 @@ public sealed partial class WebUiTests(SqlServerApp app)
         using HttpClient browser = Browser();
         using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Operator.Email);
 
-        foreach (string path in new[] { "/tools/new", "/tools/1/edit", "/machines/new", "/machines/1/edit", "/orders/new", "/orders/1/edit" })
+        string[] forSupervisors =
+        [
+            "/tools/new", "/tools/1/edit", "/tools/import", DownloadEndpoints.ExamplePath,
+            "/machines/new", "/machines/1/edit", "/orders/new", "/orders/1/edit",
+        ];
+        foreach (string path in forSupervisors)
         {
             using HttpResponseMessage refused = await browser.GetAsync(Relative(path));
             Assert.True(refused.Headers.Location?.AbsolutePath == "/access-denied", $"{path}: {(int)refused.StatusCode}");
@@ -191,6 +200,7 @@ public sealed partial class WebUiTests(SqlServerApp app)
             string page = await browser.GetStringAsync(Relative(path));
             Assert.DoesNotContain("/new\"", page, StringComparison.Ordinal);
             Assert.DoesNotContain("/edit\"", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("/import\"", page, StringComparison.Ordinal);
             Assert.DoesNotContain("Delete", page, StringComparison.Ordinal);
         }
     }
@@ -214,6 +224,8 @@ public sealed partial class WebUiTests(SqlServerApp app)
             ("/tools/new", "Add tool"),
             ($"/tools/new?copy={toolId}", "Filled in like DR-0001"),
             ($"/tools/{toolId}/edit", "Edit DR-0001"),
+            ("/tools/import", "Import a tool list"),
+            ("/tools?q=1&status=Worn&sort=-name", "href=\"/tools/export?q=1&amp;status=Worn&amp;sort=-name\""),
             ("/tools/999999/edit", "Tool not found"),
             ("/machines?type=Lathe", "M-04"),
             ($"/machines/{machineId}", "Mounted tools"),
@@ -250,6 +262,43 @@ public sealed partial class WebUiTests(SqlServerApp app)
             Assert.True(response.StatusCode == HttpStatusCode.OK, $"{path}: {(int)response.StatusCode}");
             Assert.True(html.Contains(expected, StringComparison.Ordinal), $"{path} does not show '{expected}'");
         }
+    }
+
+    [SqlServerFact]
+    public async Task The_tools_of_the_list_can_be_downloaded_as_a_workbook()
+    {
+        using HttpClient browser = Browser();
+        using HttpResponseMessage anonymous = await browser.GetAsync(Relative("/tools/export"));
+        Assert.Equal("/login?ReturnUrl=%2Ftools%2Fexport", anonymous.Headers.Location!.PathAndQuery);
+        using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Operator.Email);
+
+        using HttpResponseMessage response = await browser.GetAsync(Relative("/tools/export?type=Drill&sort=-toolNumber&status=nonsense"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(WorkbookWriter.ContentType, response.Content.Headers.ContentType!.MediaType);
+        Assert.Matches("^tools-20[0-9]{2}-[0-9]{2}-[0-9]{2}\\.xlsx$", response.Content.Headers.ContentDisposition!.FileName!);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+
+        List<string> expected = await app.QueryAsync(db => db.Tools.Where(tool => tool.Type == ToolType.Drill)
+            .OrderByDescending(tool => tool.ToolNumber).Select(tool => tool.ToolNumber).ToListAsync());
+        string? machine = await app.QueryAsync(db => db.ToolAssignments
+            .Where(assignment => assignment.ReleasedAtUtc == null && assignment.Tool!.ToolNumber == "DR-0001")
+            .Select(assignment => assignment.Machine!.MachineNumber).SingleOrDefaultAsync());
+        using WorkbookReader workbook = WorkbookReader.Open(await response.Content.ReadAsByteArrayAsync());
+        SheetRow[] rows = [.. workbook.Rows("Tools").Skip(1)];
+        Assert.Equal(expected, rows.Select(row => row[1].Text));
+        Assert.Equal(machine ?? "", rows.Single(row => row[1].Text == "DR-0001")[12].Text);
+    }
+
+    [SqlServerFact]
+    public async Task The_example_file_opens_as_a_workbook()
+    {
+        using HttpClient browser = Browser();
+        using HttpResponseMessage signedIn = await SignInAsync(browser, DemoUsers.Supervisor.Email);
+
+        using WorkbookReader example = WorkbookReader.Open(await browser.GetByteArrayAsync(Relative(DownloadEndpoints.ExamplePath)));
+
+        Assert.Equal(["Tools", "Explanation"], example.Sheets);
     }
 
     [SqlServerFact]

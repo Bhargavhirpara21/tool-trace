@@ -36,6 +36,32 @@ public static class Labels
 
     public static string Diameter(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
+    /// <summary>Ascending numbers in short: 2–14, 17, 20 and 35 more.</summary>
+    /// <param name="numbers">The numbers, the smallest first.</param>
+    /// <param name="most">How many single numbers and ranges to write before the rest is only counted.</param>
+    public static string Ranges(IReadOnlyList<int> numbers, int most)
+    {
+        ArgumentNullException.ThrowIfNull(numbers);
+
+        List<string> parts = [];
+        int next = 0;
+        while (next < numbers.Count && parts.Count < most)
+        {
+            int first = next++;
+            while (next < numbers.Count && numbers[next] == numbers[next - 1] + 1)
+            {
+                next++;
+            }
+
+            parts.Add(next - first == 1 ? Text(numbers[first]) : $"{Text(numbers[first])}–{Text(numbers[next - 1])}");
+        }
+
+        string written = string.Join(", ", parts);
+        return next == numbers.Count ? written : $"{written} and {Text(numbers.Count - next)} more";
+
+        static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
+    }
+
     public static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static string Time(DateTime utc) => utc.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);

@@ -16,6 +16,46 @@ else if (Data is null)
 }
 else
 {
+    @if (HasNoTools || HasNoMachines)
+    {
+        <section class="card">
+            <h2>First steps</h2>
+            <AuthorizeView Policy="@AuthPolicies.Supervisor">
+                <Authorized>
+                    <ol class="steps">
+                        <li>
+                            Tools: @if (HasNoTools)
+                            {
+                                <a href="tools/import">import your Excel list</a><text> or </text><a href="tools/new">add the first one</a>
+                            }
+                            else
+                            {
+                                <span class="muted">done</span>
+                            }
+                        </li>
+                        <li>
+                            Machines: @if (HasNoMachines)
+                            {
+                                <a href="machines/new">add the first one</a>
+                            }
+                            else
+                            {
+                                <span class="muted">done</span>
+                            }
+                        </li>
+                        <li>Then mount a tool on a machine, and <a href="orders/new">create the first order</a>.</li>
+                    </ol>
+                </Authorized>
+                <NotAuthorized>
+                    <p>There is nothing to work with yet. A supervisor adds the tools and the machines.</p>
+                </NotAuthorized>
+            </AuthorizeView>
+            <AuthorizeView Policy="@AuthPolicies.Admin">
+                <p>Your colleagues need an account each: <a href="users/new">create one</a>.</p>
+            </AuthorizeView>
+        </section>
+    }
+
     <div class="kpis">
         <section class="card">
             <h2>Tools</h2>
@@ -78,6 +118,10 @@ else
 
     [PersistentState]
     public DashboardResponse? Data { get; set; }
+
+    private bool HasNoTools => Data?.Tools.Values.Sum() == 0;
+
+    private bool HasNoMachines => Data?.Machines.Values.Sum() == 0;
 
     protected override async Task OnInitializedAsync()
     {

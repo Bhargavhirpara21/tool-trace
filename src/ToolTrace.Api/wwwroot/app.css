@@ -206,6 +206,19 @@ h2 {
     font-size: .9rem;
 }
 
+.steps {
+    margin: 0 0 .75rem;
+    padding-left: 1.25rem;
+}
+
+.steps li {
+    padding: .15rem 0;
+}
+
+.import-result, .import-actions {
+    margin-bottom: 1rem;
+}
+
 .facts {
     display: grid;
     grid-template-columns: auto 1fr;
